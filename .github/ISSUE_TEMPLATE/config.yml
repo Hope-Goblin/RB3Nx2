@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The desktop version (Windows, Linux, macOS)
+    url: https://github.com/idio-sync/slopband3
+    about: This repository is only for the Switch 2. Desktop problems belong to slopband3.

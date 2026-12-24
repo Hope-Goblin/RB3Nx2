@@ -1,0 +1,62 @@
+# Plays render_song.b3t's song on autoplay with the live native view on, F9's
+# renderer without its window, at 1280x720 on the native_view_backend (the GPU
+# by default), and prints its numbers: frames captured and drawn, each drawn
+# frame's time (mean, p50, p95, max ms), and the game's own frame rate with the
+# view off and then on. Starts where boot.b3t leaves Rock Band 3 Deluxe (on a
+# fresh profile), on the emulated GPU (under the native renderer, the default
+# on Windows, `native_view on` with a size is an error and the view-off numbers
+# would be the native renderer's) and with full readback as render_song.b3t
+# needs:
+#   python tools/band3ctl.py launch --fresh -- --renderer=emulated --readback_resolve=full
+#   python tools/band3ctl.py run tests/game/boot.b3t
+#   python tools/band3ctl.py run tests/game/render_song_live.b3t
+# Add --native_view_record_targets=true to the launch for the texture passes
+# too (render_song.b3t says why); `native_view stats` then shows what
+# recording them costs while the view is off (rt_recording).
+# --test_random_seed=<n> gives the same band every run (render_song.b3t).
+
+# the welcome hint, whose first choice customizes the
+# band; back out of that to the main menu
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+set autoplay true
+# the same venue every run, so captures compare across runs
+set forced_venue arena_04
+# every frame draws everything: otherwise RB3 draws a second camera (the
+# arena's video screens) to the back buffer on alternate frames and resolves
+# it to a texture, which the native view can't tell from the main view yet
+set disable_even_odd_rendering true
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+# past the song's loading, then 10 s of the game on its own, for its frame
+# rate without the native view
+wait frames=300 timeout=60s
+native_view off
+wait frames=600 timeout=60s
+native_view stats
+# about 40 s with it drawing every frame the game captures
+native_view on 1280x720
+wait frames=2400 timeout=120s
+native_view stats
+native_view off

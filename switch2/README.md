@@ -1,0 +1,139 @@
+# RB3Nx2 0.26.1
+
+Build it, install it and play. [The front page](../README.md) says what it is.
+
+RB3Nx2 is based on [slopband3 at commit 19ee5b3](https://github.com/idio-sync/slopband3/tree/19ee5b3dd8af2bc5005a2d4ba23795de00fac858) and parts of ReXGlue 0.10.1, and runs on libounce with Vulkan.
+
+![The launcher: the neck of a guitar with a light in five of its frets, and the menu Play, Game files, Settings, Test controllers, Quit](docs/launcher.jpg)
+
+**No game is included.** This repository has no executable, archive, song, artwork or translated code of Rock Band 3 or Rock Band 3 Deluxe, and neither does the launcher it builds. You make the playable NRO on your own computer from your own copy. That NRO contains translated game code, so keep it to yourself.
+
+## What works
+
+* Whole songs, with the game's own charts, timing windows and scoring. Guitar has had most of the testing.
+* 1280x720 with live lighting. On the console, songs and menus show close to 60 pictures per second.
+* Joy-Cons, Pro Controllers and gamepads as a guitar, drums or Deluxe Padtar, for up to four players.
+* The **PDP Riffmaster** for PS5 and PS4 through its USB receiver, with whammy, solo frets and tilt.
+* Singing with the console's or a headset's microphone. New in 0.26.0 and not yet tested on a console.
+* Local saves, scores, calibration and Deluxe settings.
+
+See [the changelog](docs/CHANGELOG.md) for each version and [the technical notes](docs/technical.md) for how it works.
+
+### Known limits
+
+* No online play, store, friends or leaderboards. Text entry accepts the suggested name.
+* Song previews in the library are silent.
+* The band logo editor shows a black area. Fur shows its first layer only.
+* Some screens hitch for a moment when they open.
+* Your own `song.ini` and `.sng` songs do not load yet.
+* Other USB guitars, drums and keyboards are not read directly.
+
+## What you need
+
+* A Switch 2 that runs libounce homebrew with full application memory. The game reserves 2.75 GiB.
+* Your own Xbox 360 disc image of Rock Band 3 and the Xbox ZIP of [Rock Band 3 Deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe). Only Deluxe's Title Update 5 executable is supported.
+* A Windows PC for the code generation. The rest also builds on Linux.
+
+## Build
+
+Tools: Python 3.10 or newer, devkitA64 GCC 16.1.0, libounce, nacptool, elf2nro, the [OunceVK 20261123.1](https://github.com/ouncebrew/ouncevk/releases/tag/20261123.1) portlib and the [ReXGlue 0.10.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.10.1) release. Run everything in the root of this repository and replace the words in capitals with your paths.
+
+**1. The launcher.** This needs no game.
+
+```sh
+python switch2/tools/build.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_DIR --out build/nx2 --jobs 4
+```
+
+**2. Your game folder.**
+
+```sh
+python switch2/tools/prepare_assets.py --iso YOUR_ISO --deluxe DELUXE_ZIP --out build/local/rb3nx2/game
+```
+
+Copy `build/local/rb3nx2/game/default.xex` to `assets/default.xex`.
+
+**3. The game.** The first command writes about 200 C++ files to `generated`. Compiling them takes a while. `--resume` continues after an interruption.
+
+```sh
+rexglue codegen band3_manifest.toml
+python switch2/tools/build_guest.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_DIR --sdk REXGLUE_DIR --generated generated --out build/guest --host build/nx2/libband3_nx2_host.a -j 4 --resume
+python switch2/tools/link_local.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_DIR --host build/nx2 --guest build/guest --out build/private
+```
+
+Copy `build/private/rb3nx2.nro` to `build/local/rb3nx2/`.
+
+Git ignores `assets`, `generated` and `build`. Before you publish a change, run `python switch2/tools/check_source.py`. It looks for game files, translated code and private paths.
+
+## Install
+
+Copy the folder `build/local/rb3nx2` to `sdmc:/switch/`. To update, replace only `rb3nx2.nro` and leave `game` and `saves` alone. Any folder name works, because the launcher looks beside its own NRO. A folder called `slopband3` from an older version can stay as it is.
+
+1. Start **RB3Nx2**. In **Settings**, choose the instrument of each player and press **+** to save.
+2. Choose **Play**. The first start creates the song cache and takes longer.
+3. Press **+** in the city to join as Player 1, then follow the calibration.
+4. Hold **+ and - together** to come back to the launcher.
+
+The game can flash strongly. Stop if you are sensitive to that.
+
+## Controls
+
+| Note | Gamepad (Padtar) | Guitar |
+| --- | --- | --- |
+| Green | ZL | A |
+| Red | L | B |
+| Yellow | R | Y |
+| Blue | ZR | X |
+| Orange | A | L |
+| Overdrive | - | - |
+| Whammy | Left stick | ZR |
+
+**Gamepad** plays like Deluxe's Padtar: each fret press strums. **Guitar** acts as the guitar accessory. With **Guitar strum** on **Tap** a fret press strums. On **Manual**, hold the frets and press Up or Down. For **Drums** the pads are B, Y, X, A and the kick is L or R.
+
+### USB guitar
+
+Plug the receiver into the console or the dock and turn the guitar on. It becomes Player 1 by itself. **Test controllers** shows the frets, strum bar, whammy and tilt.
+
+| Riffmaster | Game |
+| --- | --- |
+| Frets, solo frets, strum bar | The same |
+| Stick, left and right | Left and right in menus |
+| Green, red | Confirm, back |
+| Options | Start |
+| Raise the neck, Share or stick click | Overdrive |
+
+Overdrive also needs a meter that is at least half full. The tilt adapts to how you hold the guitar, so play a moment in your usual position first.
+
+The receiver is also a USB headset, and the console sends its sound there. To change that, open the HOME Menu, **System Settings**, **Audio**, **Audio Output Source** and choose the speakers or the TV.
+
+### Microphone
+
+Turn on **Settings**, **Microphone** in the launcher, sing to check the meter and press **+** to save. In the game a second controller joins and picks Vocals. The game does not play your voice back. Speakers close to the console can leak into its microphone. A headset or the TV's sound avoids that.
+
+## Files beside the NRO
+
+| Name | Purpose |
+| --- | --- |
+| `game` | Your game. Never written |
+| `saves` | Profiles, scores and settings. Copy it to back it up |
+| `nx2.toml` | The launcher's settings |
+| `nx2-startup.log` | One section per start. Attach the last one to a report, after a look at what it contains |
+
+An empty file with one of these names changes the next start: `cpu-only.flag` (no Vulkan), `no-usb-guitar.flag`, `no-saves.flag`, `serial-workers.flag` (audio on the game's core, as before 0.24.0), `native-track.flag` (no extra highway pictures) and `unlit.flag`.
+
+## Tests
+
+These need no game. `clang` and `clang++` have to be side by side.
+
+```sh
+python switch2/tools/check_source.py
+python switch2/tests/frame_registers_test.py --cxx clang++
+python switch2/tools/test_host.py --cc clang --out build/host
+```
+
+[The technical notes](docs/technical.md#verification-on-windows) describe the tests that run your own generated code on Windows.
+
+## Licenses
+
+GPL-2.0-only, see [LICENSE.md](../LICENSE.md), except where a file says otherwise. Bundled code and fonts keep their own licenses: [ReXGlue](vendor/rexglue/LICENSE), [aes_128](vendor/aes_128/LICENSE), [toml++](toml++/LICENSE), [libounce, libnx and mimalloc](licenses/libounce), [Archivo](assets/font/OFL.txt) (SIL Open Font License). The launcher's art is original and drawn by [launcher_art.py](tools/launcher_art.py).
+
+Rock Band is a trademark of its owner. Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Harmonix, MiloHax, PDP, Microsoft or Nintendo.

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+#include <filesystem>
+#include <vector>
+#include "screen.h"
+#include "library.h"
+#include "audio_service.h"
+#include "rexthread/library_worker.h"
+#include "pads.h"
+#include "src/Launcher/ui/hub_model.h"
+#include "src/Launcher/ui/motion.h"
+#include "src/Launcher/game_data_check.h"
+
+namespace band3::nx2 {
+class Launcher {
+public:
+    enum class Page { Hub, Files, Preferences, Controllers, Songs };
+    explicit Launcher(std::filesystem::path dir);
+    bool Handle(launcher::ui::Action action, double time);
+    bool Pending() const {return pending;}
+    void StartPending();
+    void Paint(const Canvas& screen, double now, bool docked, double fps, unsigned hz=0);
+    Page Current() const {return active;}
+    int Volume() const {return volume;}
+    bool FastMenus() const {return fast_menus;}
+    bool TapStrum() const {return tap_strum;}
+    bool Microphone() const {return microphone;}
+    std::string_view KindWord() const;
+    int Instrument(int seat) const {return instruments.at(seat);}
+    void Suspend(){audio_service.Stop();}
+    bool Scanning() const {return worker.Busy();}
+    bool FilesPresent() const {return data.ok;}
+    const std::filesystem::path& GameRoot() const {return root;}
+    void Refresh();
+private:
+    std::filesystem::path base,root;
+    std::vector<std::filesystem::path> matches;
+    size_t match=0;
+    launcher::GameDataCheck data;
+    AudioService audio_service;
+    Library library;
+    LibraryWorker worker;
+    std::vector<launcher::ui::HubEntry> menu;
+    launcher::ui::Glide glide;
+    Page active=Page::Hub;
+    size_t kindWord=0;
+    std::array<float,5> glow{};   // brightness of the frets in the picture
+    double lastPaint=-1;
+    int row=0,option=0,song=0,volume=85,seat=0;
+    std::array<int,4> instruments{1,1,1,1};
+    bool show_fps=false,checked_sizes=false,fast_menus=true,tap_strum=true,microphone=false;
+    bool exists[5]{};
+    std::string message;
+    std::string image_status;
+    bool image_ready=false,pending=false;
+    void queueStart();
+    void selectFolder();
+    bool persist();
+    void open(Page to);
+    void header(const Canvas&,const char* title);
+    void loading(const Canvas&,double);
+    void kind(const Canvas&);
+    void home(const Canvas&,double);
+    void files(const Canvas&);
+    void settings(const Canvas&,double);
+    void devices(const Canvas&);
+    void songs(const Canvas&);
+};
+}

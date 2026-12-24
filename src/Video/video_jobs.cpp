@@ -1,0 +1,670 @@
+#include "src/Video/video_jobs.h"
+
+#include <rex/filesystem.h>
+#include <rex/logging.h>
+#include <rex/runtime.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <condition_variable>
+#include <deque>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <thread>
+
+#include "src/Render/native_view.h"
+#include "src/Video/song_audio.h"
+#include "src/Video/sync_cache.h"
+#include "src/Video/video_decoder.h"
+#include "src/Video/video_files.h"
+#include "src/config.h"
+#include "src/settings.h"
+
+namespace band3::video {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::string_view kStatusFile = "band3_music_videos.json";
+
+// leaked, so a job still running when band3 closes never touches a destroyed object
+struct Jobs {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<VideoJob> waiting;
+    bool started = false;
+    bool paused = false;
+    std::string paused_why;  // paused by a failure that's the machine's
+    bool running = false;
+    bool waiting_for_song = false;
+    std::atomic<bool> cancel{false};
+    std::string song;
+    FetchStage stage = FetchStage::kSearching;
+    double share = 0.0;
+    size_t done = 0, total = 0, synced = 0, guessed = 0, review = 0, none = 0, no_official = 0, failed = 0;
+    // the checks (kCheck): the running job's one, the launcher up, when the
+    // last ended, and the pass's counts
+    bool running_check = false;
+    bool launcher_shown = false;
+    std::chrono::steady_clock::time_point last_check{};
+    size_t checks_done = 0, checks_total = 0, not_official = 0, unchecked = 0;
+    SongVideoStatuses statuses;
+    bool loaded = false;
+    YtDlpState ytdlp;
+    bool ytdlp_checked = false;
+};
+
+Jobs& TheJobs() {
+    static Jobs* jobs = new Jobs;
+    return *jobs;
+}
+
+// before the runtime's built too (the launcher)
+fs::path StatusPath() {
+    const fs::path root = UserDataRoot();
+    return root.empty() ? fs::path() : root / kStatusFile;
+}
+
+// the mutex held
+void LoadLocked(Jobs& j) {
+    if (j.loaded) return;
+    j.loaded = true;
+    std::ifstream in(StatusPath(), std::ios::binary);
+    if (!in) return;
+    std::stringstream text;
+    text << in.rdbuf();
+    j.statuses = ParseVideoStatuses(text.str());
+}
+
+void Save(const std::string& text) {
+    const fs::path path = StatusPath();
+    if (path.empty()) return;
+    fs::path temp = path;
+    temp += ".partial";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << text;
+        if (!out) {
+            REXLOG_WARN("Music videos: couldn't write {}", rex::path_to_utf8(temp));
+            return;
+        }
+    }
+    std::error_code ec;
+    fs::rename(temp, path, ec);
+    if (ec) REXLOG_WARN("Music videos: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+}
+
+// whether the yt-dlp at a path takes --js-runtimes, asked once per path
+std::mutex g_js_mutex;
+std::optional<std::pair<std::string, bool>> g_js_support;
+
+bool PathHasJsRuntime() {
+    const char* path = std::getenv("PATH");
+    return path && JsRuntimeOnPath(path);
+}
+
+// where a JavaScript runtime that isn't on PATH is likely to be: by yt-dlp,
+// by band3, where Deno's and Bun's installers put them, and ~/.local/bin. A
+// game started from Steam on Linux gets a PATH with none of those.
+std::optional<JsRuntime> JsRuntimeOffPath(const fs::path& ytdlp) {
+    std::vector<fs::path> folders = {ytdlp.parent_path(), rex::filesystem::GetExecutableFolder()};
+#ifdef _WIN32
+    const char* home = std::getenv("USERPROFILE");
+#else
+    const char* home = std::getenv("HOME");
+#endif
+    if (home && *home) {
+        const fs::path h = rex::to_path(std::string(home));
+        folders.push_back(h / ".deno" / "bin");
+        folders.push_back(h / ".bun" / "bin");
+        folders.push_back(h / ".local" / "bin");
+    }
+    return FindJsRuntime(folders);
+}
+
+// yt-dlp as the settings have it, with the player's options, and told to use
+// whichever JavaScript runtime there is where it can be (ytdlp.h): any on
+// PATH, else the one found off it. Not on a thread that mustn't wait: the
+// first call per path asks yt-dlp.
+YtDlp MakeYtDlp() {
+    const std::string path = REXCVAR_GET(music_video_ytdlp_path);
+    const fs::path exe = path.empty() ? fs::path() : rex::to_path(path);
+    std::vector<std::string> extra = SplitArgs(REXCVAR_GET(music_video_ytdlp_args));
+    std::optional<bool> supported;
+    {
+        std::lock_guard lock(g_js_mutex);
+        if (g_js_support && g_js_support->first == path) supported = g_js_support->second;
+    }
+    if (!supported) {
+        supported = YtDlp(exe, {}).Supports("--js-runtimes");
+        std::lock_guard lock(g_js_mutex);
+        g_js_support = {path, *supported};
+    }
+    if (*supported) {
+        std::vector<std::string> js;
+        if (PathHasJsRuntime()) js = JsRuntimeArgs();
+        else if (const auto runtime = JsRuntimeOffPath(exe)) js = JsRuntimeArgs(*runtime);
+        extra.insert(extra.begin(), js.begin(), js.end());
+    }
+    return YtDlp(exe, std::move(extra));
+}
+
+// a runtime band3 finds, or one the player's options name
+bool JsRuntimeFound() {
+    const std::string path = REXCVAR_GET(music_video_ytdlp_path);
+    if (PathHasJsRuntime() || JsRuntimeOffPath(path.empty() ? fs::path() : rex::to_path(path))) return true;
+    const std::vector<std::string> extra = SplitArgs(REXCVAR_GET(music_video_ytdlp_args));
+    return std::find(extra.begin(), extra.end(), "--js-runtimes") != extra.end();
+}
+
+// the song's sound: one taken as it played beside its video, else its package's
+bool SongEnvelope(const fs::path& folder, const SongInfo& song, std::vector<float>& env,
+                  std::string& why) {
+    if (auto video = FindVideo({folder}, song.shortname)) {
+        if (auto kept = LoadEnvelope(SongEnvelopePath(video->path), 0)) {
+            env = std::move(*kept);
+            return true;
+        }
+    }
+    std::string error;
+    switch (PackageSongEnvelope(song.shortname, env, error)) {
+        case SongAudioResult::kOk: return true;
+        case SongAudioResult::kEncrypted: why = "its song's audio is encrypted in a way band3 can't read"; break;
+        case SongAudioResult::kNotFound: why = "its song isn't in band3's packages or the game's archive"; break;
+        case SongAudioResult::kFailed: why = "its song's audio couldn't be read: " + error; break;
+    }
+    return false;
+}
+
+// YouTube Music asked for one song at a time across the process, a second
+// apart, so a batch is no burden to it
+std::mutex g_lookup_mutex;
+std::chrono::steady_clock::time_point g_last_lookup;
+
+YtMusicLookup AskYtMusic(const SongInfo& song) {
+    std::lock_guard lock(g_lookup_mutex);
+    constexpr auto kGap = std::chrono::seconds(1);
+    const auto now = std::chrono::steady_clock::now();
+    if (g_last_lookup.time_since_epoch().count() != 0 && now - g_last_lookup < kGap) {
+        std::this_thread::sleep_for(kGap - (now - g_last_lookup));
+    }
+    YtMusicLookup lookup = SearchYtMusic(song.artist + " " + ChartTitle(song.title), 10);
+    g_last_lookup = std::chrono::steady_clock::now();
+    return lookup;
+}
+
+bool IsCheck(const VideoJob& job) { return job.kind == VideoJob::Kind::kCheck; }
+
+// the gap between checks, so a pass is no burden to YouTube Music or YouTube
+constexpr auto kCheckGap = std::chrono::seconds(3);
+
+// the mutex held: the checks waiting dropped, as not done
+void DropChecksLocked(Jobs& j) {
+    const size_t before = j.waiting.size();
+    std::erase_if(j.waiting, IsCheck);
+    j.checks_total -= std::min(j.checks_total, before - j.waiting.size());
+}
+
+// a check (kCheck): its verdict written beside the video, YouTube Music's
+// answer kept with the song's status if it has one
+OfficialCheck RunCheck(Jobs& j, const VideoJob& job) {
+    const std::optional<VideoFile> video = FindVideo({job.folder}, job.song.shortname);
+    if (!video) return OfficialCheck::kSkipped;
+    std::vector<TriedCandidate> saved;
+    std::optional<YtMusicLookup> kept;
+    {
+        std::lock_guard lock(j.mutex);
+        LoadLocked(j);
+        if (const auto it = j.statuses.find(job.song.shortname); it != j.statuses.end()) {
+            saved = it->second.candidates;
+            kept = LookupToReuse(it->second);
+        }
+    }
+    std::optional<YtMusicLookup> asked;
+    std::optional<YtDlp> yt;
+    const OfficialVerdict verdict = CheckDownloadedVideo(
+        job.song, *video, saved,
+        [&](const SongInfo& s) {
+            if (kept) return *kept;
+            asked = AskYtMusic(s);
+            return *asked;
+        },
+        [&](std::string_view url, std::string& error) {
+            if (!yt) yt = MakeYtDlp();
+            return yt->Info(url, error, &j.cancel);
+        });
+    // stopped (the game's starting): nothing written on what may be half an answer
+    if (j.cancel) return OfficialCheck::kUnchecked;
+    const std::vector<IniValue> values = OfficialFlagValues(verdict);
+    if (!values.empty() && !WriteIniValues(video->path, values)) {
+        REXLOG_WARN("Music videos: {}: couldn't write its .ini", job.song.shortname);
+        return OfficialCheck::kUnchecked;
+    }
+    switch (verdict.check) {
+        case OfficialCheck::kNotOfficial:
+            REXLOG_INFO("Music videos: {}: not an official music video: {} by {}", job.song.shortname, verdict.why,
+                        verdict.by);
+            break;
+        case OfficialCheck::kUnchecked:
+            REXLOG_INFO("Music videos: {}: not checked: {}", job.song.shortname, verdict.why);
+            break;
+        default: break;
+    }
+    if (asked) {
+        std::string text;
+        {
+            std::lock_guard lock(j.mutex);
+            if (const auto it = j.statuses.find(job.song.shortname); it != j.statuses.end()) {
+                it->second.lookup = std::move(asked);
+                it->second.lookup_when = std::chrono::duration_cast<std::chrono::seconds>(
+                                             std::chrono::system_clock::now().time_since_epoch())
+                                             .count();
+                text = FormatVideoStatuses(j.statuses);
+            }
+        }
+        if (!text.empty()) Save(text);
+    }
+    return verdict.check;
+}
+
+void Count(Jobs& j, FetchEnd end) {
+    switch (end) {
+        case FetchEnd::kDone:
+        case FetchEnd::kUnsynced: j.synced++; break;
+        case FetchEnd::kGuessed: j.guessed++; break;
+        case FetchEnd::kReview: j.review++; break;
+        case FetchEnd::kNoVideo: j.none++; break;
+        case FetchEnd::kNoOfficial: j.no_official++; break;
+        case FetchEnd::kFailed: j.failed++; break;
+        case FetchEnd::kStopped: break;
+    }
+}
+
+void Run() {
+    auto& j = TheJobs();
+    // the still check opens videos on this thread
+    std::string video_error;
+    if (!StartVideoThread(video_error))
+        REXLOG_WARN("Music videos: no video decoder ({}): downloads can't be checked", video_error);
+    for (;;) {
+        VideoJob job;
+        {
+            std::unique_lock lock(j.mutex);
+            for (;;) {
+                // a pause holds checks only while other jobs wait (ahead of them)
+                j.cv.wait(lock, [&] { return !j.waiting.empty() && (!j.paused || IsCheck(j.waiting.front())); });
+                // a song being played: the menus are soon enough
+                j.waiting_for_song = render::InSong();
+                if (j.waiting_for_song) {
+                    j.cv.wait_for(lock, std::chrono::seconds(1));
+                    continue;
+                }
+                if (!IsCheck(j.waiting.front())) break;
+                // checks only with the launcher up, never in game; a gap between them
+                if (!j.launcher_shown) {
+                    DropChecksLocked(j);
+                    continue;
+                }
+                const auto since = std::chrono::steady_clock::now() - j.last_check;
+                if (since >= kCheckGap) break;
+                j.cv.wait_for(lock, kCheckGap - since);
+            }
+            job = std::move(j.waiting.front());
+            j.waiting.pop_front();
+            j.running = true;
+            j.running_check = IsCheck(job);
+            j.song = job.song.shortname;
+            j.stage = FetchStage::kSearching;
+            j.share = 0.0;
+            j.cancel = false;
+        }
+        if (IsCheck(job)) {
+            const OfficialCheck check = RunCheck(j, job);
+            std::lock_guard lock(j.mutex);
+            j.running = j.running_check = false;
+            j.song.clear();
+            j.last_check = std::chrono::steady_clock::now();
+            j.checks_done++;
+            if (check == OfficialCheck::kNotOfficial) j.not_official++;
+            if (check == OfficialCheck::kUnchecked) j.unchecked++;
+            continue;
+        }
+        const YtDlp yt = MakeYtDlp();
+        FetchSetup setup;
+        setup.ytdlp = &yt;
+        setup.folder = job.folder;
+        setup.format = {REXCVAR_GET(music_video_max_height), REXCVAR_GET(music_video_prefer_60fps)};
+        setup.auto_accept = REXCVAR_GET(music_video_auto_accept);
+        setup.keep_audio = REXCVAR_GET(music_video_keep_audio);
+        setup.song_envelope = [folder = job.folder](const SongInfo& s, std::vector<float>& env,
+                                                    std::string& why) {
+            return SongEnvelope(folder, s, env, why);
+        };
+        setup.progress = [&j](FetchStage stage, double share) {
+            std::lock_guard lock(j.mutex);
+            j.stage = stage;
+            j.share = share;
+        };
+        setup.cancel = &j.cancel;
+        setup.sharper_than = job.sharper_than;
+        setup.results = job.results;
+        setup.replacing = job.replacing;
+        setup.has_source = job.has_source;
+        // YouTube Music's answer kept for the song, unless this is a search asked for by hand;
+        // what is asked now is kept in its place
+        std::optional<YtMusicLookup> asked;
+        if (!job.fresh_lookup) {
+            std::lock_guard lock(j.mutex);
+            LoadLocked(j);
+            if (const auto it = j.statuses.find(job.song.shortname); it != j.statuses.end()) {
+                setup.official_answer = LookupToReuse(it->second);
+            }
+        }
+        setup.official_lookup = [&asked](const SongInfo& s) {
+            asked = AskYtMusic(s);
+            return *asked;
+        };
+        // its song's drive gone (an SD card not mounted): its video couldn't
+        // be synced, nor any after it on that drive, so the queue waits
+        if (const auto missing = MissingSongDrive(job.song.shortname)) {
+            std::lock_guard lock(j.mutex);
+            j.running = false;
+            j.song.clear();
+            j.paused = true;
+            j.paused_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
+            j.waiting.push_front(std::move(job));
+            REXLOG_WARN("Music videos: paused, {}", j.paused_why);
+            continue;
+        }
+        if (job.kind == VideoJob::Kind::kLink) setup.known_offset = job.offset;
+        FetchResult r;
+        switch (job.kind) {
+            case VideoJob::Kind::kFind: r = FindSongVideo(job.song, setup); break;
+            case VideoJob::Kind::kLink: r = FetchSongVideo(job.song, job.link, setup); break;
+            case VideoJob::Kind::kFile: r = UseVideoFile(job.song, job.file, setup); break;
+            case VideoJob::Kind::kCheck: break;  // run above
+        }
+        REXLOG_INFO("Music videos: {}: {}{}{}", job.song.shortname, FetchEndText(r.end),
+                    r.message.empty() ? "" : ": ", r.message);
+        // the network's down or the disk's full: every song after would fail
+        // too, so the queue stops, this song first again for when it goes on
+        if (const Trouble trouble = r.end == FetchEnd::kFailed ? TroubleOf(r.message) : Trouble::kNone;
+            trouble != Trouble::kNone) {
+            std::lock_guard lock(j.mutex);
+            j.running = false;
+            j.song.clear();
+            j.paused = true;
+            j.paused_why = (trouble == Trouble::kDisk ? "the disk is full: " : "the network is down: ") +
+                           r.message;
+            j.waiting.push_front(std::move(job));
+            REXLOG_WARN("Music videos: paused, {}", j.paused_why);
+            continue;
+        }
+        std::string text;
+        {
+            std::lock_guard lock(j.mutex);
+            j.running = false;
+            j.song.clear();
+            j.done++;
+            Count(j, r.end);
+            LoadLocked(j);
+            if (r.end != FetchEnd::kStopped) {
+                SongVideoStatus& status = j.statuses[job.song.shortname];
+                // a link chosen from a review keeps the review's list, in case it's wanted again
+                if (!r.candidates.empty() || r.end != FetchEnd::kFailed) status.candidates = std::move(r.candidates);
+                status.end = r.end;
+                status.message = std::move(r.message);
+                status.lookup_failed = r.lookup_failed;
+                if (asked) {
+                    status.lookup = std::move(asked);
+                    status.lookup_when = std::chrono::duration_cast<std::chrono::seconds>(
+                                             std::chrono::system_clock::now().time_since_epoch())
+                                             .count();
+                }
+                status.when = std::chrono::duration_cast<std::chrono::seconds>(
+                                  std::chrono::system_clock::now().time_since_epoch())
+                                  .count();
+                text = FormatVideoStatuses(j.statuses);
+            }
+        }
+        if (!text.empty()) Save(text);
+    }
+}
+
+}
+
+size_t QueueVideoJobs(std::vector<VideoJob> jobs) {
+    // a song chosen by hand isn't searched for again (looked at outside the lock)
+    std::erase_if(jobs, [](const VideoJob& job) {
+        if (job.kind != VideoJob::Kind::kFind && !IsCheck(job)) return false;
+        const auto video = FindVideo({job.folder}, job.song.shortname);
+        return video && video->pinned;
+    });
+    auto& j = TheJobs();
+    size_t added = 0;
+    {
+        std::lock_guard lock(j.mutex);
+        const bool others = (j.running && !j.running_check) ||
+                            std::any_of(j.waiting.begin(), j.waiting.end(), [](const VideoJob& w) { return !IsCheck(w); });
+        if (!others) j.done = j.total = j.synced = j.guessed = j.review = j.none = j.no_official = j.failed = 0;
+        const bool checks = j.running_check || std::any_of(j.waiting.begin(), j.waiting.end(), IsCheck);
+        if (!checks && std::any_of(jobs.begin(), jobs.end(), IsCheck))
+            j.checks_done = j.checks_total = j.not_official = j.unchecked = 0;
+        for (VideoJob& job : jobs) {
+            const auto for_song = [&](const VideoJob& w) { return w.song.shortname == job.song.shortname; };
+            if (IsCheck(job)) {
+                // after whatever's waiting or running for its song
+                if ((j.running && j.song == job.song.shortname) ||
+                    std::any_of(j.waiting.begin(), j.waiting.end(), for_song))
+                    continue;
+                j.waiting.push_back(std::move(job));
+                j.checks_total++;
+                added++;
+                continue;
+            }
+            // its check isn't wanted now
+            const size_t before = j.waiting.size();
+            std::erase_if(j.waiting, [&](const VideoJob& w) { return IsCheck(w) && for_song(w); });
+            j.checks_total -= std::min(j.checks_total, before - j.waiting.size());
+            auto same = std::find_if(j.waiting.begin(), j.waiting.end(), for_song);
+            if (same != j.waiting.end()) {
+                if (job.kind == VideoJob::Kind::kFind) continue;
+                j.waiting.erase(same);
+                j.total--;
+            }
+            // ahead of the checks
+            j.waiting.insert(std::find_if(j.waiting.begin(), j.waiting.end(), IsCheck), std::move(job));
+            j.total++;
+            added++;
+        }
+        if (!j.started && added) {
+            j.started = true;
+            std::thread(Run).detach();
+        }
+    }
+    j.cv.notify_all();
+    return added;
+}
+
+void PauseVideoJobs(bool paused) {
+    auto& j = TheJobs();
+    {
+        std::lock_guard lock(j.mutex);
+        j.paused = paused;
+        j.paused_why.clear();
+    }
+    j.cv.notify_all();
+}
+
+void StopVideoJobs() {
+    auto& j = TheJobs();
+    {
+        std::lock_guard lock(j.mutex);
+        const size_t before = j.waiting.size();
+        std::erase_if(j.waiting, [](const VideoJob& w) { return !IsCheck(w); });
+        j.total -= std::min(j.total, before - j.waiting.size());
+        if (!j.running_check) j.cancel = true;
+    }
+    // the checks left may go on
+    j.cv.notify_all();
+}
+
+void SetLauncherShown(bool shown) {
+    auto& j = TheJobs();
+    {
+        std::lock_guard lock(j.mutex);
+        j.launcher_shown = shown;
+        if (!shown) {
+            DropChecksLocked(j);
+            if (j.running_check) j.cancel = true;
+        }
+    }
+    j.cv.notify_all();
+}
+
+VideoJobsProgress VideoJobsNow() {
+    auto& j = TheJobs();
+    std::lock_guard lock(j.mutex);
+    VideoJobsProgress p;
+    const size_t checks = size_t(std::count_if(j.waiting.begin(), j.waiting.end(), IsCheck));
+    p.running = j.running && !j.running_check;
+    p.paused = j.paused;
+    p.paused_why = j.paused_why;
+    p.waiting = j.waiting.size() - checks;
+    p.waiting_for_song = j.waiting_for_song && p.waiting > 0;
+    p.checking = j.running_check || checks > 0;
+    p.checks_done = j.checks_done;
+    p.checks_total = j.checks_total;
+    p.not_official = j.not_official;
+    p.unchecked = j.unchecked;
+    p.done = j.done;
+    p.total = j.total;
+    p.synced = j.synced;
+    p.guessed = j.guessed;
+    p.review = j.review;
+    p.none = j.none;
+    p.no_official = j.no_official;
+    p.failed = j.failed;
+    if (p.running) p.song = j.song;
+    p.stage = j.stage;
+    p.share = j.share;
+    return p;
+}
+
+std::optional<SongVideoStatus> SongVideoStatusOf(std::string_view shortname) {
+    auto& j = TheJobs();
+    std::lock_guard lock(j.mutex);
+    LoadLocked(j);
+    const auto it = j.statuses.find(shortname);
+    if (it == j.statuses.end()) return std::nullopt;
+    return it->second;
+}
+
+std::optional<FetchEnd> SongVideoEndOf(std::string_view shortname) {
+    auto& j = TheJobs();
+    std::lock_guard lock(j.mutex);
+    LoadLocked(j);
+    const auto it = j.statuses.find(shortname);
+    if (it == j.statuses.end()) return std::nullopt;
+    return it->second.end;
+}
+
+bool SongVideoQueued(std::string_view shortname) {
+    auto& j = TheJobs();
+    std::lock_guard lock(j.mutex);
+    if (j.running && !j.running_check && j.song == shortname) return true;
+    return std::any_of(j.waiting.begin(), j.waiting.end(),
+                       [&](const VideoJob& w) { return !IsCheck(w) && w.song.shortname == shortname; });
+}
+
+void ForgetSongVideoStatus(std::string_view shortname) {
+    auto& j = TheJobs();
+    std::string text;
+    {
+        std::lock_guard lock(j.mutex);
+        LoadLocked(j);
+        const auto it = j.statuses.find(shortname);
+        if (it == j.statuses.end()) return;
+        j.statuses.erase(it);
+        text = FormatVideoStatuses(j.statuses);
+    }
+    Save(text);
+}
+
+void MarkSongNoVideo(std::string_view shortname, std::string message) {
+    auto& j = TheJobs();
+    std::string text;
+    {
+        std::lock_guard lock(j.mutex);
+        LoadLocked(j);
+        SongVideoStatus& status = j.statuses[std::string(shortname)];
+        status.end = FetchEnd::kNoVideo;
+        status.message = std::move(message);
+        status.candidates.clear();
+        status.when = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+        text = FormatVideoStatuses(j.statuses);
+    }
+    Save(text);
+}
+
+YtDlpState YtDlpNow(bool again) {
+    auto& j = TheJobs();
+    std::lock_guard lock(j.mutex);
+    if ((!j.ytdlp_checked || again) && !j.ytdlp.checking && !j.ytdlp.updating) {
+        j.ytdlp_checked = true;
+        j.ytdlp.checking = true;
+        std::thread([&j] {
+            std::string error;
+            const std::optional<std::string> version = MakeYtDlp().Version(error);
+            const bool js = JsRuntimeFound();
+            std::lock_guard lock(j.mutex);
+            j.ytdlp.checking = false;
+            j.ytdlp.version = version.value_or("");
+            j.ytdlp.problem = version ? "" : error;
+            j.ytdlp.js_runtime = js;
+        }).detach();
+    }
+    return j.ytdlp;
+}
+
+void UpdateYtDlp() {
+    auto& j = TheJobs();
+    {
+        std::lock_guard lock(j.mutex);
+        if (j.ytdlp.updating || j.ytdlp.checking) return;
+        j.ytdlp.updating = true;
+    }
+    std::thread([&j] {
+        const YtDlp yt = MakeYtDlp();
+        std::string output;
+        yt.Update(output);
+        std::string error;
+        const std::optional<std::string> version = yt.Version(error);
+        REXLOG_INFO("Music videos: yt-dlp -U: {}", output);
+        std::lock_guard lock(j.mutex);
+        j.ytdlp.updating = false;
+        j.ytdlp.update_output = output;
+        j.ytdlp.version = version.value_or("");
+        j.ytdlp.problem = version ? "" : error;
+    }).detach();
+}
+
+std::string_view FetchStageText(FetchStage stage) {
+    switch (stage) {
+        case FetchStage::kSearching: return "Searching";
+        case FetchStage::kFetchingSound: return "Fetching its sound";
+        case FetchStage::kMatching: return "Matching it with the song";
+        case FetchStage::kFetchingVideo: return "Fetching the video";
+        case FetchStage::kChecking: return "Checking its picture";
+        case FetchStage::kSaving: return "Saving";
+    }
+    return "";
+}
+
+}

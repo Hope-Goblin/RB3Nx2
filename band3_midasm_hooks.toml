@@ -1,0 +1,80 @@
+# Hooks in the middle of a function
+#
+# Each [[midasm_hook]] has codegen call `name` just before the instruction at
+# `address` (after it with after_instruction = true), passing it the listed
+# registers by reference: `bool name(PPCRegister& r1, ...)`, defined in src/
+# with C++ linkage and no ctx or base (rex::system::kernel_memory() has the
+# guest memory). With jump_address_on_true, a true return goes on at that
+# address instead, skipping the instruction; return_on_true returns from the
+# function. Without any of those keys the hook returns void. A function that
+# shares the address's code (sub_82756258 below, which starts 8 bytes before
+# DirLoader::LoadObjs) gets the hook too.
+#
+# Changing this file reruns codegen at the next build, as the other TOMLs do.
+
+# DirLoader::LoadObjs, a scene's objects being read: r29 is the object, r30 the
+# DirLoader. src/Hooks/milo_scene.cpp reads an object from a loose file in
+# their place (RB3Enhanced's per-object Milo replacement).
+
+# the bctrl to the object's PreLoad(BinStream&)
+[[midasm_hook]]
+name = "MiloScenePreLoadHook"
+address = 0x827562E4
+registers = ["r1", "r13", "r29", "r30"]
+jump_address_on_true = 0x827562E8
+
+# the bctrl to the object's PostLoad(BinStream&)
+[[midasm_hook]]
+name = "MiloScenePostLoadHook"
+address = 0x82756328
+registers = ["r1", "r13", "r29", "r30"]
+jump_address_on_true = 0x8275632C
+
+# Several players on one part: src/Hooks/duplicate_parts.cpp
+
+# OvershellPanel::RefreshJoinableUsers, the `mr r27,r3` after it reads a joining
+# player's controller type: r19 is the band's guitars and pro guitars
+[[midasm_hook]]
+name = "DuplicatePartsJoinHook"
+address = 0x825B5F8C
+registers = ["r19"]
+
+# OvershellPartSelectProvider::IsActive, its loop's bl RepresentSamePart (r3
+# the part's track type): true skips the call with r3 false, so a part another
+# player has stays on the list
+[[midasm_hook]]
+name = "DuplicatePartsPartTakenHook"
+address = 0x82668668
+registers = ["r1", "r13", "r3"]
+jump_address_on_true = 0x8266866C
+
+# OvershellSlot::ShowChoosePartWait, after its `li r4,11` (kState_ChoosePartWait);
+# r31 the BandUser
+[[midasm_hook]]
+name = "DuplicatePartsChooseDiffHook"
+address = 0x825D8A1C
+after_instruction = true
+registers = ["r1", "r13", "r4", "r31"]
+
+# NewTrackWatcherImpl, after its SongData::GetGemList: r3 the note chart for the
+# new watcher, r26 the player slot, r28 the track, r29 the SongData
+[[midasm_hook]]
+name = "DuplicatePartsNewWatcherHook"
+address = 0x8279DA98
+registers = ["r1", "r13", "r3", "r26", "r28", "r29"]
+
+# A song's ID as the song manager files it: src/Hooks/song_id.cpp
+
+# BandSongMgr::AddSongData, its `stw r30,0(r3)` filing the new metadata (r30)
+# under the song's ID (r27)
+[[midasm_hook]]
+name = "SongIdFiledHook"
+address = 0x825791BC
+registers = ["r27", "r30"]
+
+# BandSongMgr::ReadCachedMetadataFromStream, its `stw r29,0(r3)` filing a cached
+# song's metadata (r29) under the ID the cache gave it (at 84(r31))
+[[midasm_hook]]
+name = "SongIdCachedHook"
+address = 0x8257B054
+registers = ["r29", "r31"]

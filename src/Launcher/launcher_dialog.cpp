@@ -1,0 +1,785 @@
+#include "launcher_dialog.h"
+#include <imgui.h>
+#include <rex/filesystem.h>
+#include <rex/logging.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <thread>
+#include <utility>
+#include "src/config.h"
+#include "src/Input/input_system.h"
+#include "src/Input/player_slots.h"
+#include "src/Net/update_apply.h"
+#include "src/Net/update_check.h"
+#include "src/Net/update_download.h"
+#include "src/Net/update_notice.h"
+#include "src/Net/update_startup.h"
+#include "src/Video/video_jobs.h"
+#include "src/build_tag.h"
+#include "src/crash_trace.h"
+#include "src/issue_report.h"
+#include "src/paths.h"
+#include "src/settings.h"
+#include "config_file.h"
+#include "launcher_start.h"
+#include "launcher_style.h"
+#include "ui/screen_kit.h"
+#include "ui/widgets.h"
+
+namespace band3::launcher {
+
+namespace {
+
+// the registry's rows the table doesn't have, made before the model that uses them
+std::unique_ptr<GeneratedRows> MakeGenerated() {
+    return std::make_unique<GeneratedRows>(ReadRegistry(), SettingTable());
+}
+
+// this build's commit, as update/state.toml names the build it replaces; ""
+// when the build tag names none (Checks is then false, so nothing updates)
+std::string OwnCommit() { return update::CommitOfBuildTag(BuildTag()).value_or(""); }
+
+std::string Today() { return update::DateOf(std::chrono::system_clock::now()); }
+
+// a swap that failed and couldn't undo itself either keeps its journal, for
+// the next start to try again; its error lists every file, too long for a
+// box, so the log has it
+bool SwapLeftHalfDone(const std::filesystem::path& root) {
+    std::error_code ec;
+    return std::filesystem::exists(update::PathIn(root, "update/swap.toml"), ec);
+}
+
+// the box's lines for that
+std::vector<std::string> HalfDoneLines(std::string_view what) {
+    return {std::string(what) + " failed partway, and band3 couldn't put every file back. It tries again as it "
+                                "next starts; if that fails too, unpack a nightly's zip over band3's folder by hand.",
+            "The log lists every file and where it is now."};
+}
+
+}
+
+struct LauncherDialog::UpdateJob {
+    update::Release release;
+    std::atomic<bool> cancel{false};
+    std::atomic<int64_t> received{0};
+    std::atomic<int64_t> total{0};
+    // downloaded: it's unpacking and moving files, which isn't cancelled
+    std::atomic<bool> installing{false};
+    std::atomic<bool> done{false};
+    // once done: "" when it's installed, otherwise why not
+    std::string error;
+    // the box showing installing, once it does
+    bool installing_shown = false;
+};
+
+namespace {
+
+// the thread an update runs on: the download, then, unless it was cancelled,
+// the unpacking and the swap. `job` is shared, so the launcher may go first.
+void RunUpdate(std::shared_ptr<LauncherDialog::UpdateJob> job, std::filesystem::path root, std::string own) {
+    const update::Release& release = job->release;
+    std::string error = update::Download(
+        *release.asset, root,
+        [&job](int64_t received, int64_t total) {
+            job->received = received;
+            job->total = total;
+            return true;
+        },
+        &job->cancel);
+    // the last checks before files move: Cancel isn't offered once they do,
+    // and another band3 may have started from this folder since the hub looked
+    if (error.empty() && job->cancel) error = "the download was cancelled";
+    if (error.empty() && !update::OnlyBand3Here()) error = "another band3 is running from this folder";
+    if (error.empty()) {
+        job->installing = true;
+        const update::Unpacked unpacked = update::UnpackDownload(root, release.commit);
+        error = unpacked.error;
+        if (error.empty()) {
+            const update::SwapPlan plan = update::PlanInstall(root, unpacked.files);
+            error = update::Swap(root, plan,
+                                 update::State{.previous = own, .current = release.commit, .date = Today(),
+                                               .complete = true});
+        }
+    }
+    job->error = std::move(error);
+    job->done.store(true, std::memory_order_release);
+}
+
+}
+
+LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost host)
+    : rex::ui::ImGuiDialog(imgui_drawer),
+      host_(std::move(host)),
+      generated_(MakeGenerated()),
+      table_(JoinTables(SettingTable(), generated_->Rows())),
+      model_(table_,
+             ReadEnvironment(table_, host_.path_defaults, host_.anchor, Where::kLauncher, host_.config_path),
+             store_) {
+    skin_ = std::make_unique<ui::Skin>(host_.immediate_drawer);
+    hub_ = std::make_unique<ui::HubScreen>(
+        *skin_, ui::HubHost{
+                    .pick = [this](ui::HubItem item) { Pick(item); },
+                    .game_data_root = host_.game_data_root,
+                    .game_found = [this] { return screen_->GameData(false).ok; },
+                    .game_problem = [this] { return screen_->GameData(false).problem; },
+                    .play_ok = [this] { return !install_broken_; },
+                    .controllers =
+                        [this] {
+                            std::vector<ui::HubController> out;
+                            for (const DevicePanel::Entry& e : device_panel_.Entries()) {
+                                // what plays: not the keyboard, the stand-in or SDL's copies
+                                if (!e.testable || e.player <= 0) continue;
+                                out.push_back({.sub_type = e.sub_type,
+                                               .midi_drums = e.kind == input::DeviceKind::kMidiDrums,
+                                               .midi_keys = e.kind == input::DeviceKind::kMidiKeys});
+                            }
+                            return out;
+                        },
+                    .user_data_root = [] { return UserDataRoot(); },
+                    .update = [this] { return UpdateForHub(); },
+                });
+    screen_ = std::make_unique<ui::SettingsScreen>(
+        model_, *skin_,
+        ui::SettingsScreenHost{
+            .where = Where::kLauncher,
+            .config_path = [this] { return host_.config_path; },
+            .game_data_root = host_.game_data_root,
+            .user_data_root = host_.user_data_root,
+            .native_window = host_.native_window,
+            .save = [this] { return Save(); },
+            .left = [this] { Back(View::kSettings); },
+            .back_label = [this] { return BackLabel(View::kSettings); },
+            .play = [this] { Play(); },
+            .test_controllers = [this] { Pick(ui::HubItem::kTestControllers); },
+            .videos_list = [this] { Pick(ui::HubItem::kMusicVideos); },
+            .characters_list = [this] { Open(View::kCharacters); },
+            .party_items = [this] { Open(View::kPartyItems); },
+            .find_game = [this] { Pick(ui::HubItem::kFindGame); },
+            .go_back_commit = [this] { return go_back_commit_; },
+            .go_back = [this] { AskGoBack(); },
+        });
+    find_ = std::make_unique<ui::FindGameScreen>(
+        *skin_, ui::FindGameHost{
+                    .use =
+                        [this](const std::filesystem::path& folder) {
+                            model_.Set("game_data_root", rex::path_to_utf8(folder));
+                            Save();
+                            REXLOG_INFO("Launcher: the game data folder is now {}", rex::path_to_utf8(folder));
+                            ShowHub();
+                        },
+                    .back = [this] { Back(View::kFindGame); },
+                    .back_label = [this] { return BackLabel(View::kFindGame); },
+                });
+    controllers_ = std::make_unique<ui::ControllersScreen>(
+        *skin_, device_panel_,
+        ui::ControllersHost{
+            .settings = [this](Category category) { Open(View::kSettings, category); },
+            .back = [this] { Back(View::kTestControllers); },
+            .back_label = [this] { return BackLabel(View::kTestControllers); },
+            .play = [this] { Play(); },
+            .toggle_left_out =
+                [this](const std::string& key) {
+                    const std::string list =
+                        input::ToggleLeftOut(model_.Value("left_out_controllers"), key);
+                    // the input system assigns the players again next frame
+                    // (input::ApplyInputSettings)
+                    if (model_.Set("left_out_controllers", list)) Save();
+                },
+        });
+    videos_ = std::make_unique<ui::VideosScreen>(
+        *skin_, ui::VideosHost{
+                    .folders =
+                        [this] {
+                            std::vector<std::string> entries = paths::SplitList(model_.Value("music_videos_folder"));
+                            if (entries.empty()) entries.push_back("videos");
+                            std::vector<std::filesystem::path> folders;
+                            for (const auto& entry : entries) {
+                                folders.push_back(paths::Resolve(entry, model_.Env().anchor));
+                            }
+                            return folders;
+                        },
+                    .settings = [this] { Open(View::kSettings, Category::kVideos); },
+                    .back = [this] { Back(View::kVideos); },
+                    .back_label = [this] { return BackLabel(View::kVideos); },
+                    .play = [this] { Play(); },
+                });
+    characters_ = std::make_unique<ui::CharactersScreen>(
+        *skin_, ui::CharactersHost{
+                    .hidden = [this] { return model_.Value("hidden_characters"); },
+                    .set_hidden =
+                        [this](const std::string& list) {
+                            if (model_.Set("hidden_characters", list)) Save();
+                        },
+                    .favorites = [this] { return model_.Value("favorite_characters"); },
+                    .set_favorites =
+                        [this](const std::string& list) {
+                            if (model_.Set("favorite_characters", list)) Save();
+                        },
+                    .game_data_root = host_.game_data_root,
+                    .back = [this] { Back(View::kCharacters); },
+                    .back_label = [this] { return BackLabel(View::kCharacters); },
+                    .play = [this] { Play(); },
+                });
+    party_items_ = std::make_unique<ui::PartyItemsScreen>(
+        *skin_, ui::PartyItemsHost{
+                    .on = [this] { return AsBool(model_.Value("party_mode")); },
+                    .set_on =
+                        [this](bool on) {
+                            if (model_.Set("party_mode", on ? "true" : "false")) Save();
+                        },
+                    .list = [this] { return model_.Value("party_hidden_items"); },
+                    .set_list =
+                        [this](const std::string& list) {
+                            if (model_.Set("party_hidden_items", list)) Save();
+                        },
+                    .back = [this] { Back(View::kPartyItems); },
+                    .back_label = [this] { return BackLabel(View::kPartyItems); },
+                    .play = [this] { Play(); },
+                });
+    gallery_ = std::make_unique<ui::WidgetGallery>(*skin_);
+    // 1 for the gallery, plain for it in the look drawn without the game's textures,
+    // simple for it in the Simple look
+    if (const char* gallery = std::getenv("BAND3_LAUNCHER_GALLERY")) {
+        const std::string_view which(gallery);
+        show_gallery_ = which == "1" || which == "plain" || which == "simple";
+        if (which == "plain") gallery_->SetShown(ui::WidgetGallery::Shown::kPlain);
+        if (which == "simple") gallery_->SetShown(ui::WidgetGallery::Shown::kSimple);
+    }
+    hub_->Show();
+    const auto problem = ConfigFileProblem(host_.config_path);
+    if (problem) {
+        REXLOG_WARN("Launcher: {} couldn't be read: {}", rex::path_to_utf8(host_.config_path), *problem);
+        hub_->ShowBox(ui::Box{.title = "band3.toml couldn't be read",
+                              .lines = {*problem,
+                                        "Saving replaces it, and the old file is kept as band3.toml.bak."},
+                              .options = {"OK"},
+                              .cancel = 0});
+    }
+    // a start that couldn't undo an update leaves its notice too, and every
+    // start tries again, so it holds until one manages (RecoverAtStart)
+    install_broken_ = update::SwapUnfinished(update::InstallFolder());
+    // what the last update (or a start that undid one) has to say, once: not
+    // over the problem's box, so it waits for the next start then
+    std::optional<std::string> notice;
+    if (!problem) notice = update::TakeNotice(update::InstallFolder());
+    if (notice) {
+        REXLOG_INFO("Launcher: {}", *notice);
+        hub_->ShowBox(ui::Box{.title = "band3 update", .lines = {*notice}, .options = {"OK"}, .cancel = 0});
+    }
+    // Settings' Go back, while there's a build to go back to, and band3 is
+    // under its own name (a renamed one isn't in either build's files)
+    if (update::Checks() && update::NamedRight() && !install_broken_) {
+        const auto state = update::ReadInstalledState(update::InstallFolder());
+        if (update::CanGoBack(state)) go_back_commit_ = update::ShortCommit(state->previous);
+    }
+    // asked about only with no box up already
+    StartUpdateCheck(!problem && !notice);
+    REXLOG_INFO("Launcher: {} rows, {} of them from the registry", table_.size(), generated_->Rows().size());
+    // the music videos' check of old downloads runs only now, never in game
+    video::SetLauncherShown(true);
+}
+
+LauncherDialog::~LauncherDialog() {
+    video::SetLauncherShown(false);
+    screen_->CloseMeters();
+}
+
+std::optional<ui::HubUpdate> LauncherDialog::UpdateForHub() {
+    const auto newer = update::Newer();
+    if (!newer) return std::nullopt;
+    if (!hub_update_ || hub_update_tag_ != newer->tag) {
+        // Writable only once the rest holds: it makes update/ to try it
+        std::string folder_error;
+        ui::InstallFacts facts{.confirmed = newer->confirmed,
+                               .asset = newer->asset.has_value(),
+                               .may_install = update::MayInstallHere(),
+                               .named_right = update::NamedRight(),
+                               .only_instance = update::OnlyBand3Here()};
+        facts.writable = facts.confirmed && facts.asset && facts.may_install && facts.named_right &&
+                         facts.only_instance && update::Writable(update::InstallFolder(), &folder_error);
+        const std::string why = ui::WhyNoInstall(facts);
+        hub_update_ = ui::HubUpdate{.date = newer->date,
+                                    .offer = why.empty() ? ui::UpdateOffer::kInstall : ui::UpdateOffer::kPage,
+                                    .why_not = why};
+        hub_update_tag_ = newer->tag;
+        if (why.empty()) {
+            REXLOG_INFO("Launcher: {} can be installed in place", newer->tag);
+        } else {
+            REXLOG_INFO("Launcher: {} can't be installed in place: {}{}", newer->tag, why,
+                        folder_error.empty() ? "" : " (" + folder_error + ")");
+        }
+    }
+    return hub_update_;
+}
+
+void LauncherDialog::UpdateNow() {
+    if (update_job_) return;
+    if (install_broken_) {
+        ShowInstallBroken();
+        return;
+    }
+    const auto release = update::Newer();
+    const auto offer = UpdateForHub();
+    if (!release || !release->asset || !offer || offer->offer != ui::UpdateOffer::kInstall) {
+        update::OpenPage();
+        return;
+    }
+    // the restart reads band3.toml, so what isn't saved yet is saved first
+    if (model_.HasUnsavedChanges()) {
+        const SaveResult saved = Save();
+        if (!saved.ok) {
+            hub_->ShowBox(ui::Box{.title = "Settings not saved",
+                                  .lines = {"band3.toml couldn't be saved: " + saved.error,
+                                            "Updating restarts band3, and your changes would be lost."},
+                                  .options = {"Update anyway", "Cancel"},
+                                  .selected = 1,
+                                  .cancel = 1,
+                                  .chosen = [this, release = *release](int choice) {
+                                      if (choice == 0) BeginUpdate(release);
+                                  }});
+            return;
+        }
+    }
+    BeginUpdate(*release);
+}
+
+void LauncherDialog::BeginUpdate(const update::Release& release) {
+    if (update_job_ || !release.asset) return;
+    auto job = std::make_shared<UpdateJob>();
+    job->release = release;
+    job->total = release.asset->size;
+    update_job_ = job;
+    REXLOG_INFO("Launcher: updating to {}: downloading {} ({} bytes)", release.tag, release.asset->name,
+                release.asset->size);
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Updating band3",
+                          .lines = {ui::DownloadingLine(release.date, 0, release.asset->size),
+                                    "band3 restarts on this menu once it's installed."},
+                          .options = {"Cancel"},
+                          .cancel = 0,
+                          .chosen = [this, job](int) {
+                              job->cancel = true;
+                              // until the thread stops: then PollUpdate closes it
+                              hub_->ShowBox(ui::Box{.title = "Updating band3",
+                                                    .lines = {"Cancelling\xE2\x80\xA6"}});
+                          }});
+    std::thread(RunUpdate, job, update::InstallFolder(), OwnCommit()).detach();
+}
+
+bool LauncherDialog::IsInstalling() const {
+    return update_job_ && update_job_->installing && !update_job_->done.load(std::memory_order_acquire);
+}
+
+void LauncherDialog::PollUpdate() {
+    if (!update_job_) return;
+    UpdateJob& job = *update_job_;
+    if (!job.done.load(std::memory_order_acquire)) {
+        // installing first: a Cancel that came too late doesn't stop it, and
+        // the box says so once files move
+        if (job.installing && !job.installing_shown) {
+            job.installing_shown = true;
+            REXLOG_INFO("Launcher: downloaded {}; installing it", job.release.tag);
+            // no choices: it can't be stopped once files move
+            ShowHub();
+            hub_->ShowBox(ui::Box{.title = "Updating band3",
+                                  .lines = {"Installing the " + job.release.date + " nightly",
+                                            "band3 restarts on this menu once it's done."}});
+        } else if (!job.installing && !job.cancel) {
+            if (ui::Box* box = hub_->CurrentBox(); box && !box->lines.empty()) {
+                box->lines[0] = ui::DownloadingLine(job.release.date, job.received, job.total);
+            }
+        }
+        return;
+    }
+    const std::shared_ptr<UpdateJob> done = std::move(update_job_);
+    const std::filesystem::path& root = update::InstallFolder();
+    if (done->error.empty()) {
+        REXLOG_INFO("Launcher: installed {}; restarting into it", done->release.tag);
+        if (!update::WriteNotice(root, update::UpdatedNotice(done->release.commit))) {
+            REXLOG_WARN("Launcher: couldn't write the update's notice");
+        }
+        RestartInstalled(false);
+        return;
+    }
+    // what was downloaded isn't kept for the next start to clear
+    update::DeleteDownload(root);
+    // cancelled while it downloaded: the Cancelling box goes
+    if (done->cancel && !done->installing) {
+        REXLOG_INFO("Launcher: the update to {} was cancelled", done->release.tag);
+        hub_->CloseBox();
+        return;
+    }
+    REXLOG_ERROR("Launcher: couldn't update to {}: {}", done->release.tag, done->error);
+    ShowHub();
+    const bool half_done = SwapLeftHalfDone(root);
+    hub_->ShowBox(ui::Box{.title = "Couldn't update",
+                          .lines = half_done ? HalfDoneLines("The update")
+                                             : std::vector<std::string>{ui::AsSentence(done->error),
+                                                                        done->installing ? "band3 is as it was."
+                                                                                         : "Nothing was installed."},
+                          .options = {"Open release page", "Close"},
+                          .cancel = 1,
+                          .chosen = [](int choice) {
+                              if (choice == 0) update::OpenPage();
+                          }});
+}
+
+void LauncherDialog::ShowInstallBroken() {
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Can't play yet",
+                          .lines = {update::UnrecoveredNotice(),
+                                    "The log lists every file of the update and where it is now."},
+                          .options = {"OK"},
+                          .cancel = 0});
+}
+
+void LauncherDialog::AskGoBack() {
+    if (go_back_commit_.empty() || update_job_) return;
+    std::vector<std::string> lines = {
+        "band3 puts back the build it had before its last update, then restarts on it. The build you "
+        "have now is kept, so you can switch back to it from here."};
+    if (model_.HasUnsavedChanges()) lines.push_back("Your settings are saved first.");
+    screen_->ShowBox(ui::Box{.title = "Go back to " + go_back_commit_ + "?",
+                             .lines = std::move(lines),
+                             .options = {"Go back", "Cancel"},
+                             .selected = 1,
+                             .cancel = 1,
+                             .chosen = [this](int choice) {
+                                 if (choice == 0) GoBackNow();
+                             }});
+}
+
+void LauncherDialog::GoBackNow() {
+    const std::filesystem::path& root = update::InstallFolder();
+    if (model_.HasUnsavedChanges()) {
+        const SaveResult saved = Save();
+        if (!saved.ok) {
+            screen_->ShowBox(ui::Box{.title = "Settings not saved",
+                                     .lines = {"band3.toml couldn't be saved: " + saved.error,
+                                               "Going back restarts band3, and your changes would be lost."},
+                                     .options = {"OK"},
+                                     .cancel = 0});
+            return;
+        }
+    }
+    if (!update::OnlyBand3Here()) {
+        REXLOG_WARN("Launcher: not going back: another band3 is running from this folder");
+        screen_->ShowBox(ui::Box{.title = "Couldn't go back",
+                                 .lines = {"Another band3 is running from this folder. Close it, then try again."},
+                                 .options = {"OK"},
+                                 .cancel = 0});
+        return;
+    }
+    const auto before = update::ReadInstalledState(root);
+    REXLOG_INFO("Launcher: going back to {}", before ? before->previous : std::string("(none)"));
+    const std::string error = update::GoBack(root, Today());
+    if (!error.empty()) {
+        REXLOG_ERROR("Launcher: couldn't go back: {}", error);
+        screen_->ShowBox(ui::Box{.title = "Couldn't go back",
+                                 .lines = SwapLeftHalfDone(root)
+                                              ? HalfDoneLines("Going back")
+                                              : std::vector<std::string>{ui::AsSentence(error), "band3 is as it was."},
+                                 .options = {"OK"},
+                                 .cancel = 0});
+        return;
+    }
+    if (!update::WriteNotice(root, update::BackNotice(before ? before->previous : ""))) {
+        REXLOG_WARN("Launcher: couldn't write the notice for going back");
+    }
+    RestartInstalled(true);
+}
+
+void LauncherDialog::RestartInstalled(bool from_settings) {
+    if (update::StartInstalled()) {
+        // no unsaved-changes question: they were saved before anything moved
+        if (host_.quit) host_.quit();
+        return;
+    }
+    REXLOG_ERROR("Launcher: couldn't restart band3 into the build installed");
+    ui::Box box{.title = "Start band3 again",
+                .lines = {"The build is installed, but band3 couldn't restart itself. Quit, then start "
+                          "band3 again."},
+                .options = {"Quit"},
+                .cancel = 0,
+                .chosen = [this](int) {
+                    if (host_.quit) host_.quit();
+                }};
+    if (from_settings) screen_->ShowBox(std::move(box));
+    else hub_->ShowBox(std::move(box));
+}
+
+void LauncherDialog::StartUpdateCheck(bool may_ask) {
+    // a test run asks nothing of GitHub, and has no one to answer the box
+    if (!update::Checks() || REXCVAR_GET(test_port) != 0) return;
+    const std::string choice = model_.Value("update_check");
+    if (choice == "on") update::Start();
+    if (choice != "ask" || !may_ask) return;
+    hub_->ShowBox(ui::Box{
+        .title = "Check for updates?",
+        .lines = {"band3 can ask GitHub for a newer nightly each time the launcher opens, and "
+                  "offer Update now here when there is one. Nothing is downloaded until you pick it.",
+                  "You can change this in Settings > Game."},
+        .options = {"Check for updates", "Don't check"},
+        .cancel = 1,
+        .chosen = [this](int choice) {
+            model_.Set("update_check", choice == 0 ? "on" : "off");
+            Save();
+            if (choice == 0) update::Start();
+        }});
+}
+
+bool LauncherDialog::HasUnsavedChanges() const { return model_.HasUnsavedChanges(); }
+
+void LauncherDialog::ShowHub() { Show(View::kHub); }
+
+void LauncherDialog::Show(View view, std::optional<Category> category) {
+    if (view != View::kTestControllers) device_panel_.EndTest();
+    if (view != View::kSettings) screen_->CloseMeters();
+    switch (view) {
+    case View::kHub: hub_->Show(); break;
+    case View::kSettings:
+        if (category) screen_->Open(*category);
+        screen_->Show();
+        break;
+    case View::kFindGame: find_->Show(); break;
+    case View::kTestControllers: controllers_->Show(); break;
+    case View::kVideos: videos_->Show(); break;
+    case View::kCharacters: characters_->Show(); break;
+    case View::kPartyItems: party_items_->Show(); break;
+    }
+    view_ = view;
+}
+
+void LauncherDialog::Open(View to, std::optional<Category> category) {
+    const View from = view_;
+    const auto it = opened_from_.find(from);
+    const bool going_back = it != opened_from_.end() && it->second == to;
+    if (to != from && !going_back) opened_from_[to] = from;
+    Show(to, category);
+}
+
+void LauncherDialog::Back(View from) {
+    const auto it = opened_from_.find(from);
+    Show(it == opened_from_.end() ? View::kHub : it->second);
+}
+
+std::string LauncherDialog::BackLabel(View from) const {
+    const auto it = opened_from_.find(from);
+    switch (it == opened_from_.end() ? View::kHub : it->second) {
+    case View::kSettings: return "Back to Settings";
+    case View::kVideos: return "Back to Music Videos";
+    case View::kCharacters: return "Back to Characters";
+    case View::kPartyItems: return "Back to Party mode items";
+    case View::kTestControllers: return "Back to Test Controllers";
+    case View::kFindGame: return "Back to Find Rock Band 3";
+    case View::kHub: break;
+    }
+    return "Back to menu";
+}
+
+void LauncherDialog::Pick(ui::HubItem item) {
+    // only the update box's own choices while an update runs
+    if (update_job_) return;
+    switch (item) {
+    case ui::HubItem::kFindGame: Open(View::kFindGame); break;
+    case ui::HubItem::kPlay: Play(); break;
+    case ui::HubItem::kSettings: Open(View::kSettings); break;
+    case ui::HubItem::kMusicVideos: Open(View::kVideos); break;
+    case ui::HubItem::kTestControllers: Open(View::kTestControllers); break;
+    case ui::HubItem::kGetUpdate:
+    case ui::HubItem::kOpenReleasePage: update::OpenPage(); break;
+    case ui::HubItem::kUpdateNow: UpdateNow(); break;
+    case ui::HubItem::kReportBug:
+        // no GPU yet: the game makes its device
+        crash_trace::OpenIssue(issue_report::BugUrl(
+            issue_report::RepoOr(update::Repo()),
+            {.build = BuildTag(), .renderer = model_.Value("renderer"), .where = "launcher"}));
+        break;
+    case ui::HubItem::kQuit: Quit(); break;
+    }
+}
+
+void LauncherDialog::Quit() {
+    // band3's files are moving: it quits (restarting) once they're in place
+    if (IsInstalling()) return;
+    if (!HasUnsavedChanges()) {
+        if (host_.quit) host_.quit();
+        return;
+    }
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Quit without saving?",
+                          .lines = {"Your changes haven't been saved."},
+                          .options = {"Save and quit", "Quit without saving", "Cancel"},
+                          .selected = 2,
+                          .cancel = 2,
+                          .chosen = [this](int choice) {
+                              if (choice == 0 && Save().ok && host_.quit) host_.quit();
+                              if (choice == 1 && host_.quit) host_.quit();
+                          }});
+}
+
+void LauncherDialog::RequestQuit() {
+    if (stage_ != Stage::kEditing) return;
+    Quit();
+}
+
+void LauncherDialog::Pace() {
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point now = Clock::now();
+    if (now >= next_refresh_query_) {
+        const double hz = host_.refresh_rate ? host_.refresh_rate() : 0.0;
+        refresh_hz_ = hz >= 24.0 ? std::min(hz, 360.0) : 60.0;
+        next_refresh_query_ = now + std::chrono::seconds(1);
+    }
+    const auto period = std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(1.0 / refresh_hz_));
+    const Clock::time_point due = last_frame_ + period;
+    if (now < due) {
+        std::this_thread::sleep_until(due);
+        // from when it was due, so oversleeping doesn't slow the next frame
+        last_frame_ = due;
+    } else {
+        last_frame_ = now;
+    }
+}
+
+void LauncherDialog::OnDraw(ImGuiIO& io) {
+    // before the game runs nothing else holds the frame rate down: the SDK
+    // waits for the display's vblank only once it presents the game, and not
+    // at all without a display (a disconnected remote session)
+    Pace();
+
+    ImGuiStyle& style = ImGui::GetStyle();
+    const ImGuiStyle sdk_style = style;
+    SetScale(ScaleFor(io.DisplaySize));
+    ApplyStyle(style, Scale());
+    skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
+    skin_->Poll();
+    ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
+    {
+        FontScope font(kBodySize);
+        if (stage_ == Stage::kEditing && ImGui::IsKeyPressed(ImGuiKey_G, false) && io.KeyCtrl &&
+            io.KeyShift) {
+            show_gallery_ = !show_gallery_;
+        }
+        if (stage_ == Stage::kEditing && show_gallery_) {
+            device_panel_.Poll(false);
+            gallery_->Draw(io, device_panel_.NavPads());
+        } else if (stage_ == Stage::kEditing) {
+            // the instrument settings restart band3's drivers as they change
+            input::ApplyInputSettings();
+            // the devices are read only until Play: then they're the game's
+            device_panel_.Poll(view_ == View::kTestControllers);
+            PollUpdate();
+            const std::vector<NavPad>& pads = device_panel_.NavPads();
+            switch (view_) {
+            case View::kHub: hub_->Draw(io, pads); break;
+            case View::kSettings: screen_->Draw(io, pads, false); break;
+            case View::kFindGame: find_->Draw(io, pads); break;
+            case View::kTestControllers: controllers_->Draw(io, pads); break;
+            case View::kVideos: videos_->Draw(io, pads, false); break;
+            case View::kCharacters: characters_->Draw(io, pads, false); break;
+            case View::kPartyItems: party_items_->Draw(io, pads, false); break;
+            }
+        } else {
+            // nothing of the launcher's records once Play is pressed: the
+            // game's own capture opens the microphones
+            screen_->CloseMeters();
+            device_panel_.StopTest();
+            DrawStarting(io);
+        }
+    }
+    style = sdk_style;
+
+    // the frame just drawn shows "Starting" while the runtime is built, which
+    // holds up the UI thread for a while; the next one starts the game
+    if (stage_ == Stage::kStarting && ++starting_frames_ > 1) {
+        stage_ = Stage::kStarted;
+        if (host_.start_game) host_.start_game(restart_);
+    }
+}
+
+void LauncherDialog::DrawStarting(ImGuiIO& io) {
+    using namespace ui;
+    const Page page = PageFor(io);
+    ImDrawList* dl = BeginScreen("band3##launcher_starting", io, *skin_);
+    const auto centred = [&](float y, const TextStyle& style, ImU32 color, std::string_view text) {
+        const float w = TextWidth(style, text);
+        PaintText(dl, ImVec2(io.DisplaySize.x * 0.5f - w * 0.5f, page.At(0, y).y), style, color, text);
+    };
+    centred(296, kCaps(64), color::kText, restart_ ? "Restarting band3" : "Starting Rock Band 3");
+    const bool kept = save_failed_ || model_.HasUnsavedChanges();
+    centred(378, kCaps(22), kept ? color::kWarn : color::kGood,
+            kept ? "Playing with unsaved settings" : "Settings saved");
+    // a bar: the next frame holds the UI thread while the game is built, so it can't move
+    dl->AddRectFilled(page.At(440, 420), page.At(840, 426), IM_COL32(255, 255, 255, 31), Px(3));
+    dl->AddRectFilled(page.At(440, 420), page.At(592, 426), color::kYellow, Px(3));
+    EndScreen();
+}
+
+void LauncherDialog::Play() {
+    if (update_job_) return;
+    if (install_broken_) {
+        ShowInstallBroken();
+        return;
+    }
+    // the folder may have changed since the last check
+    const GameDataCheck& check = screen_->GameData(true);
+    if (check.ok) {
+        Begin();
+        return;
+    }
+    const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
+    ShowHub();
+    hub_->ShowBox(ui::Box{
+        .title = ProblemTitle(check.problem),
+        .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::path_to_utf8(root)),
+                  DescribeCheck(check)},
+        // no Play anyway: without the game it can't run
+        .options = {"Find Rock Band 3", "Cancel"},
+        .cancel = 1,
+        .chosen = [this](int choice) {
+            if (choice == 0) Pick(ui::HubItem::kFindGame);
+        }});
+}
+
+void LauncherDialog::Begin() {
+    if (stage_ != Stage::kEditing || update_job_ || install_broken_) return;
+    // what wasn't saved yet (a game folder found, the startup box) is saved
+    // now; a restart reads band3.toml, so a failed save keeps band3 from one
+    if (model_.HasUnsavedChanges() && !Save().ok) save_failed_ = true;
+    const bool gpu_changed = model_.RendererNeedsRestart();
+    restart_ = RestartsForInput({
+        .backend_changed = input::InputBackendChanged(),
+        .saved = !save_failed_,
+        .test_port = REXCVAR_GET(test_port) != 0,
+        .gpu_changed = gpu_changed,
+    });
+    REXLOG_INFO("Launcher: Play{}{}", save_failed_ ? ", without saving" : "",
+                !restart_     ? ""
+                : gpu_changed ? ", restarting band3 for the new renderer"
+                              : ", restarting band3 for the new input backend");
+    device_panel_.EndTest();
+    // the game's starting: the music videos' check stops
+    video::SetLauncherShown(false);
+    stage_ = Stage::kStarting;
+    starting_frames_ = 0;
+}
+
+SaveResult LauncherDialog::Save() {
+    const SaveResult result = model_.Save(host_.config_path);
+    save_failed_ = !result.ok;
+    if (!result.ok) {
+        REXLOG_ERROR("Launcher: couldn't save {}: {}", rex::path_to_utf8(host_.config_path), result.error);
+        return result;
+    }
+    REXLOG_INFO("Launcher: saved {}{}", rex::path_to_utf8(host_.config_path),
+                result.backed_up ? " (the old file is kept as .bak)" : "");
+    return result;
+}
+
+}

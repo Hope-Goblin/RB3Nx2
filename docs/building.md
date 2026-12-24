@@ -1,0 +1,258 @@
+# Building band3
+
+## Requirements
+
+- [rexglue-sdk v0.10.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.10.1). Unpack
+  the zip for your platform and put the folder inside it (`win-amd64`, `linux-amd64`, ...) at
+  `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
+  `.rexglue-sdk/include/rex/version.h` exists.
+  - **Linux:** the release's runtime never frees the stack of a game thread nobody waited on
+    (every XAM task's), so a long session piles up tens of GB of address space.
+    [`tools/linux/rexglue-sdk-thread-release.patch`](../tools/linux/rexglue-sdk-thread-release.patch)
+    fixes it. Its Vulkan presenter also never reports a GPU device lost while submitting,
+    so after one it remakes the swapchain hundreds of times a second and holds the last
+    picture forever;
+    [`tools/linux/rexglue-sdk-present-device-lost.patch`](../tools/linux/rexglue-sdk-present-device-lost.patch)
+    makes it report the loss, and band3 stops with a crash trace. Build the SDK from its
+    v0.10.1 tag with both patches applied (`git apply` each, then
+    `cmake --preset linux-amd64` and `cmake --build out/build/linux-amd64 --config Release
+    --target install`, with clang 19 or later) and use `out/install/linux-amd64` as
+    `.rexglue-sdk`. Without them band3 works, with the leak and the stuck picture. Only
+    `librexruntime.so` changes, so building just that (`--target rexruntime`, which lands in `out/linux-amd64/Release/`)
+    and copying it over the zip's `lib/librexruntime.so` does too; the nightly does that.
+- A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
+  Band 3 Deluxe's patched XEX.
+- A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
+  presets compile for it. On one without, band3 says so and stops (`src/cpu_check.h`).
+  For an older processor, `-march=x86-64-v2` in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`
+  builds one that needs only SSE4.2 and POPCNT (2008's Core i7 on), and the check then
+  asks only for those; it costs about 5-10% more CPU time a frame (measured 2026-10-27).
+- cmake, ninja and clang, plus:
+  - **Windows:** Visual Studio with "Desktop development with C++". FFmpeg for [music
+    videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build
+    (rebuilt by `tools/build_ffmpeg.sh` in MSYS2's MinGW64 shell). `-DBAND3_FFMPEG_ROOT=<folder>`
+    uses another; `-DBAND3_FFMPEG=OFF` leaves it out.
+  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang libasound2-dev
+    libcurl4-openssl-dev libpipewire-0.3-dev`. ALSA is for MIDI drum kits, libcurl for
+    [RhythmVerse](integrations.md#rhythmverse) and PipeWire's headers for `pipewire_audio`
+    (band3 opens PipeWire's library itself, so it still starts without it); band3 builds
+    without them, minus those features. FFmpeg for music videos comes with the source in `deps/`, as on Windows
+    (rebuilt by `tools/build_ffmpeg_linux.sh`), since distributions ship different FFmpeg
+    versions and band3 runs only with the one it was built with; without the zip, it builds
+    against the system's (`pkg-config libavformat-dev libavcodec-dev libavutil-dev
+    libswscale-dev`). It needs GCC 13's libstdc++ or later (Ubuntu 24.04
+    has it), for `std::format` and `std::byteswap`.
+- projectM, which plays MilkDrop presets for the [visualizer](settings.md#milkdrop-presets),
+  comes with the source in `deps/` for Windows and Linux (LGPL, built from a pinned commit of
+  projectM's master by `tools/build_projectm.sh`, which also cross-builds the Windows DLL from
+  Linux with MinGW-w64). Nothing is built against it: band3 loads it at run time, and the build
+  copies it beside band3. `-DBAND3_PROJECTM_ROOT=<folder>` uses another build;
+  `-DBAND3_PROJECTM=OFF` leaves it out.
+
+## Game files
+
+1. Clone the repository:
+   ```
+   git clone https://github.com/idio-sync/slopband3
+   cd slopband3
+   ```
+2. Create an `assets` folder in the repository root and put in it:
+   - the TU5 (or Deluxe) `default.xex`
+   - the Xbox `gen` folder, with both the `main` and `patch` ARK files
+
+## Windows
+
+From the repository root, in a Visual Studio developer command prompt:
+
+```
+rexglue codegen band3_manifest.toml
+cmake --preset win-amd64-release
+cmake --build --preset win-amd64-release
+```
+
+The first configure downloads Microsoft's GameInput 3 package from NuGet (its header and
+loader, for [Xbox One instruments](instruments.md#xbox-one-instruments)) into
+the build folder. Without a connection the build goes on without Xbox One instruments,
+saying so.
+
+## Linux
+
+```
+rexglue codegen band3_manifest.toml
+cmake --preset=linux-amd64-release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+ninja -C out/build/linux-amd64-release
+```
+
+PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
+[Instruments](instruments.md#playstation-and-wii-instruments-experimental).
+
+## 64-bit ARM Linux and macOS (untested)
+
+These build but haven't been run yet. The nightly makes both, the macOS one only when a
+run asks for it, and calls them untested.
+
+64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
+arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
+`out/arm64/sdk/linux-arm64/lib/cmake` exists) and keep the host's SDK in `.rexglue-sdk`,
+whose `rexglue` runs codegen. Then:
+
+```
+python -m pip install zstandard
+python tools/arm64_sysroot.py out/arm64/sysroot
+cmake --preset=linux-arm64-release
+ninja -C out/build/linux-arm64-release
+```
+
+It needs clang, lld and a pkg-config (on Windows, `pip install pkgconf` and pass
+`-DPKG_CONFIG_EXECUTABLE=<its pkgconf.exe>`). The sysroot is under 1 GB. On
+Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
+remove them with `rmdir` before deleting the folder. The build uses the
+system's FFmpeg at run time, not band3's x86-64 one.
+
+The SDK zip's runtime leaks a thread for every XAM task on Linux, and its Vulkan
+presenter never reports a device lost at submission. The nightly replaces it with one
+built from the SDK's source with `tools/linux/rexglue-sdk-thread-release.patch` and
+`tools/linux/rexglue-sdk-present-device-lost.patch`, cross-compiled the same way (the
+toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
+job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
+the host has `wayland-scanner`.
+
+macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
+`brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
+macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
+paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
+mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
+Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
+what Apple's C++ library rejects without a Mac, the compile check
+(`tools/compile_check`) can be cross-compiled for ARM Linux against Ubuntu's
+libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
+<sysroot>/usr/lib/llvm-18/include/c++/v1"`).
+
+## Build tag
+
+Each build names itself by `git describe` of the checkout (the log's `band3 build`
+line, and the version a Liveless Rooms server sees, after `idio-sync/band3`). A build from source without
+`.git` is `unknown` unless the configure passes `-DBAND3_BUILD_TAG=<tag>`, as the Nix
+flake does with its revision.
+
+## Last.fm API key
+
+Last.fm scrobbling ([Integrations](integrations.md#scrobbling-lastfm-listenbrainz))
+signs its calls with an API account's key and shared secret. They aren't in the
+repository: pass them to the configure as `-DBAND3_LASTFM_API_KEY=<key>
+-DBAND3_LASTFM_API_SECRET=<secret>`, or set environment variables of those names before
+configuring (a `-D` value wins). The nightly Linux build takes them from the repository's
+Actions secrets of the same names. Configure prints a line when it has none, and
+`tools/package.py` warns before zipping such a build. Without them, Last.fm scrobbling
+logs that it isn't available. ListenBrainz needs nothing.
+
+The environment variables are only read at configure time: after setting them, re-run
+the configure (or touch `CMakeLists.txt`) so an existing build folder picks them up.
+
+## Packaging
+
+To give a build to someone else, build it, then:
+
+```
+python tools/package.py
+python tools/package.py --build-dir out/build/linux-amd64-release
+```
+
+It writes `out/package/slopband3-<commit>-<build folder>.zip`: band3 and the libraries beside
+it, `settings-reference.md`, the licenses (band3's and those of the libraries built into it)
+and a `README.txt` with what to install, where the game files go and a link to the
+commit's source. No game files. `band3.map` and `band3.pdb` go beside the zip, not in
+it: keep them to read crash reports from that build. With uncommitted changes to tracked
+files it stops unless `--allow-dirty`.
+
+The repository's nightly releases, and the check that tells a nightly build about a newer
+one, are described in [Releases and the update check](dev/releases.md), which also covers
+regenerating `settings-reference.md` after a setting changes.
+
+## Crash reports
+
+When band3 crashes (`abort()`, `std::terminate`, or an unhandled exception or fatal signal),
+it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the executable.
+
+- The report's header names the build and binary (link time stamp, or Linux build id).
+- The next start tells the player where it is, and after a native renderer GPU hang suggests
+  `renderer = emulated`. Its **Report on GitHub** button opens a new issue on the
+  `.github/ISSUE_TEMPLATE/crash.yml` form, with the start of the report filled in (user
+  paths scrubbed, cut to fit a link), and the `logs` folder for attaching the files
+  (`src/issue_report.h`). It reports to the repository a nightly was built from, else
+  `idio-sync/slopband3`.
+- On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
+  WinDbg with the build's `band3.pdb`.
+
+Frames are module+offset. `tools/symbolize.py` names band3's (from the matching `band3.map` on
+Windows, `addr2line` on Linux) and guest addresses (from `band3_functions.toml`):
+
+```
+python tools/symbolize.py out/build/win-amd64-release/logs/crash-20261006-142122-29936.txt
+python3 tools/symbolize.py --elf band3 logs/crash-20261006-142122-29936.txt
+```
+
+- Frames in the SDK's libraries stay unnamed: the SDK ships no symbols.
+- `BAND3_CRASH_TEST=abort`, `terminate`, `access-violation` or `stack-overflow` in the
+  environment crashes band3 that way, to check the reporting.
+- `BAND3_FULL_DUMP=1` makes a Windows minidump hold all of band3's memory, the guest's
+  included (gigabytes), for finding what overwrote it.
+
+## Checks
+
+These run on every push (`.github/workflows/ci.yml`) and don't need the game.
+
+Unit tests (no SDK needed; the first configure downloads toml++ 3.4.0, for the launcher's
+config writer):
+
+```
+cmake -S tests -B out/tests
+cmake --build out/tests
+ctest --test-dir out/tests --output-on-failure
+```
+
+Compile check: compiles everything in `src/` against the ReXGlue SDK without codegen,
+using a stand-in for `generated/band3_init.h`. On Windows, run it from a Visual Studio
+developer prompt:
+
+```
+cmake -S tools/compile_check -B out/compile_check -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_PREFIX_PATH=<path to the rexglue SDK>
+cmake --build out/compile_check
+```
+
+For checks that run the game itself, see the [test harness](dev/test-harness.md).
+
+### Development
+
+- The [test harness](dev/test-harness.md) launches the game and drives it with scripts
+  (`tools/band3ctl.py`, `tests/game/*.b3t`).
+- [Render checks](dev/render-checks.md) set the native renderer's picture against the game's.
+- [Profiling](#profiling) below uses Tracy.
+- [Native renderer internals](dev/native-renderer-internals.md) has how the renderer works.
+
+## Updating the SDK
+
+CI downloads its own copy of the SDK, so when you move `.rexglue-sdk` to a newer nightly,
+move CI and the docs along with it. Otherwise the compile check keeps building against the
+old SDK and fails as soon as band3 uses something only the new one has.
+
+1. In `.github/workflows/ci.yml`, set `REXGLUE_SDK_TAG` to the release tag (e.g.
+   `nightly-20260925-5cf287f4`) and `REXGLUE_SDK_VERSION` to the version in its zip names
+   (e.g. `0.10.0.15-dev.g5cf287f` from `rexglue-sdk-0.10.0.15-dev.g5cf287f-win-amd64.zip`).
+   The SDK cache is keyed by that version, so CI downloads the new one on its next run.
+2. Update the SDK link and version under [Requirements](#requirements) above and in the
+   README's quick start.
+3. Run the compile check above against the new SDK before pushing.
+
+## Profiling
+
+Profiling is compiled into every build except Release. Build the `relwithdebinfo` preset
+(`cmake --preset win-amd64-relwithdebinfo`, then `cmake --build --preset
+win-amd64-relwithdebinfo`) and connect the [Tracy](https://github.com/wolfpld/tracy) 0.13.1
+profiler to the running game. band3 adds zones for RB3's engine systems (`RB3 Game::Poll`,
+`RB3 WorldCrowd::DrawShowing`, ...) next to the SDK's.
+
+For comparable captures, turn on `autoplay` (Settings > Advanced > Test harness), play the same
+song in the same venue each time, and turn `autosave` off (Settings > Game) to keep the runs out
+of your profile.

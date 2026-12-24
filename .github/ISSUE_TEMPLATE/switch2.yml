@@ -1,0 +1,56 @@
+name: Switch 2 problem
+description: Something in RB3Nx2 crashes, looks wrong, sounds wrong or runs slowly.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach game files, generated code or an NRO.** They contain parts of the game. Issues with them are closed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A photo or a short video of the screen helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen again?
+      placeholder: |
+        1. Quickplay, 20th Century Boy, guitar, Hard
+        2. ...
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The bottom right corner of the launcher shows it.
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller or instrument
+      placeholder: PDP Riffmaster (PS5 mode), Pro Controller, Joy-Cons...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How was the console used?
+      options:
+        - Handheld
+        - Docked
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Startup log
+      description: |
+        The last section of `nx2-startup.log`, beside the NRO. Attach the file if it is long. It lists your game folder's file names and controllers.
+      render: text
+    validations:
+      required: false
