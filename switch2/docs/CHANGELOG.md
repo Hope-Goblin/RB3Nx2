@@ -8,6 +8,8 @@ Newest first. Rates were measured on the console unless the text says otherwise.
 
 **A calmer launcher.** One picture replaces the stage, the crowd and the moving notes: the neck of a guitar, modelled and rendered for this port by [launcher_art.py](../tools/launcher_art.py). Five of its frets hold a light. The chosen menu entry lights its fret, and so does every fret that player 1 holds. All text is set in one typeface, Archivo, with proper letter spacing, and the boxes around lists are gone.
 
+**One command to make your game.** [make_game.py](../make_game.py) asks for your disc image and the Deluxe ZIP and does the rest: it copies the files, downloads ReXGlue, translates, compiles and links. The front page has a tutorial for it, and says exactly which versions of the game work.
+
 ## 0.26.0
 
 **A new name.** The port is now called **Bandswitch**. It still builds on slopband3. Older folders, settings and saves keep working.

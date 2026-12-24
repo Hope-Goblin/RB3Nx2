@@ -4,50 +4,182 @@
 
 ![The launcher: the neck of a guitar with a light in five of its frets, and the menu Play, Game files, Settings, Test controllers, Quit](switch2/docs/launcher.jpg)
 
-RB3Nx2 turns your own copy of the Xbox 360 game into a native Switch 2 program. It is not an emulator. The game's code is translated ahead of time and compiled for the console's processor, and a new Vulkan renderer draws it.
+Welcome! If you still have Rock Band 3 for the Xbox 360, this project lets you play it on a Switch 2. It is not an emulator. A script on your PC translates your own copy of the game into a real Switch 2 program, and you copy the result to your SD card.
 
-## What it does
+You don't need to know how to program. If you can install a few things on a PC and copy a folder, you can do this.
 
-* **Whole songs at 1280x720**, close to 60 pictures per second, with the game's own charts, timing windows and scoring.
-* **The PDP Riffmaster for PS5 and PS4** through its USB receiver, with whammy, solo frets and tilt for overdrive (tilt is new in 0.26.0).
-* **Joy-Cons, Pro Controllers and gamepads** as a guitar, drums or a Padtar, for up to four players.
-* **Singing** with the console's microphone or a headset. New in 0.26.0 and not yet tested on a console.
-* **Your saves on the SD card**: scores, bands, calibration and Rock Band 3 Deluxe settings.
-* **A launcher** that checks your files and lets you try every fret before you play.
+**In a hurry?** [What you need](#what-you-need) · [Tutorial](#tutorial) · [How to play](#how-to-play) · [Something went wrong](#something-went-wrong)
 
-It is a development version. [Known limits](switch2/README.md#known-limits) lists what is missing.
+## What you get
 
-## Get started
+* **Whole songs at 1280x720**, close to 60 pictures per second, with the game's own notes, timing and scoring.
+* **The PDP Riffmaster** for PS5 and PS4, through its USB receiver, with whammy, solo frets and tilt for overdrive.
+* **Joy-Cons, Pro Controllers and gamepads** as a guitar or drums, for up to four players.
+* **Singing** with the console's microphone or a headset. This is new and not yet tested on a console.
+* **Your scores, bands and settings** saved on the SD card.
 
-There is no ready download, and there will not be one here. A playable program contains translated code of the game, so you build it from your own disc and keep it to yourself. This repository has no executable, archive, song, artwork or translated code of Rock Band 3 or Rock Band 3 Deluxe.
+It is still in development. Guitar has had the most testing, and there is a list of [known limits](switch2/README.md#known-limits).
 
-You need a Switch 2 that runs homebrew, your own Xbox 360 copy of Rock Band 3, the free Rock Band 3 Deluxe update and a PC. **[Build, install and play](switch2/README.md)** has every step.
+## What you need
 
-## Support this project
+### The game files
 
-Please don't. There is nothing to donate to.
+You need exactly these two. This project can't give you either of them.
 
-If you like this port, consider donating to your local food bank instead. Call your grandma. Adopt a dog from the shelter. Smile at a stranger. The launcher suggests [something different](switch2/kind_words.h) each time you open it.
+| | Which version | Where it comes from |
+| --- | --- | --- |
+| **1. Rock Band 3** | **Xbox 360**, the full disc game, as a disc image (`.iso`). Its title ID is `45410914` | A copy of your own disc |
+| **2. Rock Band 3 Deluxe** | **Xbox 360**, the **Main Download**. The file is called `RB3DX-Xbox.zip`. RB3Nx2 is tested with version **r1805** | Free, from [the Deluxe website](https://rb3dx.milohax.org/downloads/) |
 
-## Learn more
+Rock Band 3 Deluxe is a free upgrade made by fans. It is required here, because RB3Nx2 is built around its version of the game program. It already includes the official Title Update 5, so there is no update to find or install yourself.
+
+**These will not work:**
+
+| Version | Why |
+| --- | --- |
+| Rock Band 3 for PS3, Wii or DS | Different programs for different consoles |
+| The Xbox 360 download, called "Games on Demand" | It is packed in another way. You need the disc image |
+| Rock Band 3 without Deluxe, or with Title Update 4 or older | An older program that doesn't match |
+| Rock Band 3 Deluxe for PS3 | Made for the PS3 version |
+| Rock Band 1, 2, 4, Blitz, Beatles, Lego or Green Day | Other games |
+
+Songs you bought as downloads have not been tested. Your own songs in `song.ini` or `.sng` format do not load yet.
+
+### The rest
+
+* **A Switch 2 that runs homebrew**, with a homebrew menu that can use all of the console's application memory. The game needs 2.75 GB of it.
+* **About 7 GB free on the SD card.**
+* **A PC with 64-bit Windows** and about 15 GB of free space. Linux works too.
+* **About an hour**, most of it waiting for the PC.
+
+## Tutorial
+
+You do steps 1 to 4 only once.
+
+### Step 1. Install the tools on your PC
+
+1. Install [Python](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**.
+2. Install [devkitPro](https://github.com/devkitPro/installer/releases/latest). Keep **Switch Development** ticked. This is the free toolkit that homebrew for the Switch is made with.
+3. Add the Switch 2 parts. Open the Start menu, look for **MSYS2** in the devkitPro folder and open it. Copy this line into the black window and press Enter:
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/ouncebrew/ounce-devkit/main/install.sh && sh install.sh
+   ```
+
+   It comes from [ounce-devkit](https://github.com/ouncebrew/ounce-devkit). When it is finished you can close the window.
+
+### Step 2. Get RB3Nx2
+
+At the top of this page, choose **Code**, then **Download ZIP**. Unpack it somewhere with a short path, such as `C:\RB3Nx2`.
+
+### Step 3. Make your game
+
+1. Open the folder that you unpacked. Click its address bar at the top, type `cmd` and press Enter. A black window opens.
+2. Type this and press Enter:
+
+   ```sh
+   python switch2/make_game.py
+   ```
+
+3. It asks for your disc image. Drag the `.iso` file onto the window and press Enter.
+4. It asks for Deluxe. Drag `RB3DX-Xbox.zip` onto the window and press Enter.
+
+Now it works by itself. It copies the game files, translates the game, compiles it and puts everything in one folder. The fourth of its five parts takes the longest, up to half an hour on a small PC. If you have to stop, close the window and run the same command later. It goes on from where it was.
+
+At the end it says **Done!** and shows you a folder called `rb3nx2`.
+
+> [!IMPORTANT]
+> The finished `rb3nx2.nro` contains code from your copy of the game. Keep it for yourself and don't upload it anywhere.
+
+### Step 4. Copy it to your SD card
+
+Copy the whole `rb3nx2` folder into the `switch` folder of your SD card. It should look like this:
+
+```
+switch
+└── rb3nx2
+    ├── rb3nx2.nro
+    └── game
+        ├── default.xex
+        └── gen
+            ├── main_xbox.hdr
+            ├── main_xbox_0.ark  (and more, up to 9)
+            ├── patch_xbox.hdr
+            └── patch_xbox_0.ark
+```
+
+### Step 5. Play
+
+1. Open the homebrew menu on your Switch 2 and start **RB3Nx2**.
+2. Choose **Settings** and set the instrument of each player. Press **+** to save.
+3. Choose **Play**. The first start is slower, because the game makes a list of its songs.
+4. When you see the city, press **+** to join.
+
+That's it. Have fun!
+
+**A new version came out?** To hear about it, choose **Watch**, **Custom**, **Releases** at the top of this page. Then do steps 2 and 3 again, then replace only `rb3nx2.nro` on the SD card. Your `game` and `saves` folders can stay.
+
+## How to play
+
+With a normal controller, choose **Gamepad** in the launcher's settings. Every button press plays the note, so there is nothing to strum.
+
+| Note | Button |
+| --- | --- |
+| Green | ZL |
+| Red | L |
+| Yellow | R |
+| Blue | ZR |
+| Orange | A |
+| Overdrive | - |
+
+**Do you have a Riffmaster?** Plug its receiver into the console or the dock and turn the guitar on. It becomes Player 1 by itself. Raise the neck for overdrive.
+
+Hold **+ and -** together to go back to the launcher. **Test controllers** there shows every button you press. Drums, singing and the other controls are in [the full guide](switch2/README.md#controls).
+
+The game can flash strongly. Stop if you are sensitive to that.
+
+## Something went wrong
+
+| What you see | What to do |
+| --- | --- |
+| `python` is not recognized | Install Python again and tick **Add python.exe to PATH** |
+| devkitPro was not found, or libounce or OunceVK is missing | Do step 1 again, and the MSYS2 line last |
+| No supported Xbox game partition found | That `.iso` is not a full Xbox 360 disc image |
+| Title ID does not match Rock Band 3 | It is a different game |
+| Update does not have the TU5 build stamp, or Missing patch header | The ZIP is not the Xbox 360 version of Deluxe |
+| "This Deluxe version is not the tested one" | Deluxe has been updated since. It may work. If it doesn't, please [open an issue](../../issues) |
+| The launcher says **Game files needed** | Compare your SD card with the picture in step 4. **Game files** in the launcher shows what is missing |
+| The sound comes out of the guitar's receiver | On the console, open System Settings, Audio, **Audio Output Source** and choose the speakers or the TV |
+
+Still stuck? [Open an issue](../../issues) and add the end of `nx2-startup.log`, which is next to `rb3nx2.nro` on your SD card. Please never attach game files.
+
+## Questions
+
+**Can I download it ready to play?** No, and please don't ask others for it. The finished program contains the game's code, so everyone makes their own. Any launcher on the [Releases page](../../releases) comes without the game. It shows the menu and tests your controllers, but it can't play songs.
+
+**Does this project contain any of the game?** No. There is no program, song, artwork or translated code of Rock Band 3 or Rock Band 3 Deluxe in it.
+
+**Can I donate?** Please don't, there is nothing to donate to. If you like this port, consider donating to your local food bank instead. Call your grandma. Adopt a dog from the shelter. Smile at a stranger. The launcher suggests [something different](switch2/kind_words.h) each time you open it.
+
+## For the curious
 
 | | |
 | --- | --- |
-| [Build, install and play](switch2/README.md) | What you need, each step, controls, USB guitar, microphone |
+| [The full guide](switch2/README.md) | All controls, USB guitar, microphone, files, building by hand |
 | [Changelog](switch2/docs/CHANGELOG.md) | What changed in each version |
-| [How it works](switch2/docs/technical.md) | Renderer, frame pacing, audio, input, tests |
+| [How it works](switch2/docs/technical.md) | Renderer, timing, audio, input, tests |
 | [Contributing](CONTRIBUTING.md) | How to help, and what never to upload |
 | [The desktop version](docs/desktop.md) | slopband3 for Windows, Linux and macOS, by idio-sync |
 
-`switch2` holds the port: the launcher, the console services, the Vulkan renderer (`gpu`), the hooks into the game (`guest`), tools and tests. Nearly everything else is slopband3 at [commit 19ee5b3](https://github.com/idio-sync/slopband3/tree/19ee5b3dd8af2bc5005a2d4ba23795de00fac858). `band3_functions.toml` and `band3_rb3dx.toml` list names and addresses of functions. They tell the recompiler where code starts in your copy and contain none of it.
+`switch2` holds the port. Nearly everything else is slopband3 at [commit 19ee5b3](https://github.com/idio-sync/slopband3/tree/19ee5b3dd8af2bc5005a2d4ba23795de00fac858). `band3_functions.toml` and `band3_rb3dx.toml` list names and addresses of functions. They tell the translator where code starts in your copy and contain none of it.
 
-## Credits
+## Thank you
 
 RB3Nx2 is made by **HopeGobling** and stands on the work of many others:
 
 * [slopband3](https://github.com/idio-sync/slopband3) by idio-sync, the desktop version that this port starts from
 * [band3_recomp](https://github.com/ihatecompvir/band3_recomp) by ihatecompvir, the original recompilation
-* the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk), the recompiler and its runtime
+* the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk), the translator and its runtime
 * [Rock Band 3 Deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe) by MiloHax
 * [PlasticBand](https://github.com/TheNathannator/PlasticBand) by TheNathannator, the instrument documentation
 * libounce and [OunceVK](https://github.com/ouncebrew/ouncevk) by ouncebrew
@@ -59,4 +191,4 @@ Please do not ask those projects for help with this port. Like slopband3 itself,
 
 [GPL-2.0](LICENSE.md). Bundled libraries and fonts keep their own licenses, see [the list](switch2/README.md#licenses).
 
-Rock Band is a trademark of its owner. Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Harmonix, MiloHax, PDP, Microsoft or Nintendo.
+Rock Band is a trademark of its owner, and Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Harmonix, MiloHax, PDP, Microsoft or Nintendo.

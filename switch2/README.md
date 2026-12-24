@@ -1,6 +1,6 @@
 # RB3Nx2 0.26.1
 
-Build it, install it and play. [The front page](../README.md) says what it is.
+The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 
 RB3Nx2 is based on [slopband3 at commit 19ee5b3](https://github.com/idio-sync/slopband3/tree/19ee5b3dd8af2bc5005a2d4ba23795de00fac858) and parts of ReXGlue 0.10.1, and runs on libounce with Vulkan.
 
@@ -31,10 +31,17 @@ See [the changelog](docs/CHANGELOG.md) for each version and [the technical notes
 ## What you need
 
 * A Switch 2 that runs libounce homebrew with full application memory. The game reserves 2.75 GiB.
-* Your own Xbox 360 disc image of Rock Band 3 and the Xbox ZIP of [Rock Band 3 Deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe). Only Deluxe's Title Update 5 executable is supported.
-* A Windows PC for the code generation. The rest also builds on Linux.
+* Rock Band 3 for Xbox 360 as a disc image, title ID `45410914`. The Games on Demand download is not supported.
+* [Rock Band 3 Deluxe](https://rb3dx.milohax.org/downloads/) for Xbox 360, `RB3DX-Xbox.zip`. Its `default.xex` contains Title Update 5, the only program that this port supports. Tested with **r1805**, whose `default.xex` has this SHA-256: `6639ce25745505b598480499ca53b421fdec5604d813f5ee2c8152ecdad2a5ea`
+* A PC with 64-bit Windows or Linux.
+
+[The front page](../README.md#the-game-files) lists the versions that do not work.
 
 ## Build
+
+**With the script.** `python switch2/make_game.py --iso YOUR_ISO --deluxe DELUXE_ZIP` does everything below, downloads ReXGlue by itself and leaves the folder for the SD card in `build/my-game/rb3nx2`. `--help` lists its options.
+
+**By hand.** These are the same steps, for changing the port.
 
 Tools: Python 3.10 or newer, devkitA64 GCC 16.1.0, libounce, nacptool, elf2nro, the [OunceVK 20261123.1](https://github.com/ouncebrew/ouncevk/releases/tag/20261123.1) portlib and the [ReXGlue 0.10.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.10.1) release. Run everything in the root of this repository and replace the words in capitals with your paths.
 
