@@ -37,7 +37,7 @@ Rock Band 3 Deluxe is a free upgrade made by fans. It is required here, because 
 
 | Version | Why |
 | --- | --- |
-| Rock Band 3 for PS3, Wii or DS | Different programs for different consoles |
+| Rock Band 3 for PS3, Wii or DS | Different programs for different consoles. A PS3 disc image is also an `.iso`, of about 5.9 GB. The launcher tells you if you have that one |
 | The Xbox 360 download, called "Games on Demand" | It is packed in another way. You need the disc image |
 | Rock Band 3 without Deluxe, or with Title Update 4 or older | An older program that doesn't match |
 | Rock Band 3 Deluxe for PS3 | Made for the PS3 version |
@@ -111,6 +111,10 @@ switch
 **Later, on an empty SD card,** you don't need the PC steps again. Keep three files somewhere safe: your `rb3nx2.nro`, your disc image and your `RB3DX-Xbox.zip`. Copy them together into `switch/rb3nx2`, start RB3Nx2 and choose **Install game**. The console makes the `game` folder by itself. When it is done you can delete the disc image and the ZIP from the card.
 
 This needs a card formatted as exFAT, because the disc image is larger than 4 GB, and about 15 GB of free space while it installs. A new version of Deluxe needs a new `rb3nx2.nro`, so keep the ZIP that you made yours with.
+
+**Deluxe with custom characters** (`RB3DX-Xbox-CustomCharacters.zip`) installs in the same way, in place of `RB3DX-Xbox.zip`. The one of r1805 has the same game program, so the same `rb3nx2.nro` works with both. Put only one of the two ZIPs on the card. To change over later, put the other ZIP and the disc image on the card and choose **Install game** again: it only copies what is different. Deluxe calls these characters experimental, and they have not been tried in RB3Nx2 yet. Before you go back to the normal ZIP, take them off your band, or the game may crash.
+
+Your scores and bands are in the `saves` folder next to `rb3nx2.nro`. Copy it before you wipe a card.
 
 ### Step 5. Play
 
