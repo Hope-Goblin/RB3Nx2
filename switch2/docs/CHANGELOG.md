@@ -2,6 +2,12 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## Unreleased
+
+**Delete the disc image after the install.** When **Install game** is done, the launcher offers to delete the disc image that it just used and shows how much space that frees. It asks once more first, and **B** keeps the file. The Deluxe ZIP and other disc images are never touched. It has not run on a console yet.
+
+**Unpacking on a PC.** The front page explains how to make the `game` folder without **Install game**.
+
 ## 0.28.0
 
 **A folder of its own for the game.** The program is now `/switch/rb3nx2.nro`, and everything else is in `/rb3-game` at the root of the card: paste your disc image and the Deluxe ZIP there and choose **Install game**. An install of an older version moves there by itself at the first start: the folders are renamed, so it takes no time or space, and nothing that is already in `/rb3-game` is replaced. In a folder of its own the program keeps everything beside itself, as before. The rules are tested on a PC. They have not run on a console yet.

@@ -45,6 +45,8 @@ private:
     InstallFiles sources;
     InstallWorker installer;
     bool installed=false,stopping=false;
+    bool discLeft=false,askDelete=false;   // after an install, the disc image can go
+    uint64_t discBytes=0;
     double installStart=-1;
     std::vector<launcher::ui::HubEntry> menu;
     launcher::ui::Glide glide;
@@ -65,6 +67,7 @@ private:
     void open(Page to);
     void startInstall();
     void finishInstall();
+    void deleteDisc();
     void header(const Canvas&,const char* title);
     void loading(const Canvas&,double);
     void kind(const Canvas&);

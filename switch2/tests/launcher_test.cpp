@@ -321,6 +321,69 @@ int main(int argc,char** argv){
     app.Refresh();assert(!app.FilesPresent());
     writeTestFile(dir/"gen/main_xbox_1.ark","123456789");
     app.Refresh();assert(app.FilesPresent());
+    {
+        // A tiny disc image and Deluxe ZIP, installed for real. The image goes only after a clear yes.
+        const auto little=[](std::string& to,uint32_t v,int n){for(int i=0;i<n;++i)to+=char(v>>(8*i));};
+        const auto entry=[&](std::string& to,uint32_t sector,size_t size,bool folder,std::string name,bool last){
+            const size_t at=to.size(),room=(14+name.size()+3)/4*4;
+            little(to,0,2);little(to,last?0:uint32_t((at+room)/4),2);
+            little(to,sector,4);little(to,uint32_t(size),4);
+            to+=char(folder?16:0);to+=char(name.size());to+=name;
+            to.resize(at+room,char(0xff));
+        };
+        std::string rootTable,genTable,image(38*2048,0),head="MICROSOFT*XBOX*MEDIA";
+        entry(genTable,36,5,false,"main_xbox.hdr",false);
+        entry(genTable,37,7,false,"main_xbox_0.ark",true);
+        entry(rootTable,35,bytes.size(),false,"default.xex",false);
+        entry(rootTable,34,genTable.size(),true,"gen",true);
+        little(head,33,4);little(head,uint32_t(rootTable.size()),4);
+        const auto put=[&](size_t at,const std::string& data){image.replace(at,data.size(),data);};
+        put(32*2048,head);put(32*2048+0x7ec,"MICROSOFT*XBOX*MEDIA");
+        put(33*2048,rootTable);put(34*2048,genTable);put(35*2048,bytes);put(36*2048,"dummy");put(37*2048,"fixture");
+        std::string zip,list;
+        const std::pair<std::string,std::string> packed[]={{"default.xex",bytes},{"gen/patch_xbox.hdr","patch"},{"gen/patch_xbox_0.ark","fixture"}};
+        for(const auto& [name,data]:packed){
+            uint32_t crc=~0u;
+            for(const uint8_t b:data){crc^=b;for(int k=0;k<8;++k)crc=crc>>1^(crc&1?0xedb88320u:0);}
+            const auto at=uint32_t(zip.size());
+            std::string same;
+            little(same,20,2);little(same,0,2);little(same,0,2);little(same,0,4);little(same,~crc,4);
+            little(same,uint32_t(data.size()),4);little(same,uint32_t(data.size()),4);
+            little(same,uint32_t(name.size()),2);little(same,0,2);
+            little(zip,0x04034b50,4);zip+=same+name+data;
+            little(list,0x02014b50,4);little(list,20,2);list+=same;
+            little(list,0,2);little(list,0,2);little(list,0,2);little(list,0,4);little(list,at,4);list+=name;
+        }
+        const auto start=uint32_t(zip.size());
+        zip+=list;
+        little(zip,0x06054b50,4);little(zip,0,4);little(zip,3,2);little(zip,3,2);
+        little(zip,uint32_t(list.size()),4);little(zip,start,4);little(zip,0,2);
+        const auto iso=base/"disc.iso",other=base/"other.iso",deluxe=base/"deluxe.zip";
+        writeTestFile(iso,image);writeTestFile(other,image);writeTestFile(deluxe,zip);
+        fs::remove_all(dir);
+        app.Refresh();assert(!app.FilesPresent());
+        key(Action::kSelect);assert(app.Current()==Page::Install);
+        key(Action::kSelect);assert(app.Installing());
+        std::vector<uint32_t> px(1280*720);
+        for(int n=0;n<4000 && app.Installing();++n){
+            app.Paint({px.data(),1280},now,false,60);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(!app.Installing() && app.FilesPresent() && fs::exists(iso));capture("install-done");
+        key(Action::kSecondary);assert(fs::exists(iso));capture("install-delete");
+        key(Action::kBack);assert(app.Current()==Page::Install && fs::exists(iso));
+        // What cannot be deleted stays on offer.
+        key(Action::kSecondary);
+        fs::remove(iso);writeTestFile(iso/"inside","x");
+        key(Action::kSelect);assert(fs::exists(iso));capture("install-delete-failed");
+        fs::remove_all(iso);writeTestFile(iso,image);
+        key(Action::kSecondary);key(Action::kSelect);
+        assert(!fs::exists(iso) && app.Current()==Page::Install && !app.Pending());capture("install-deleted");
+        key(Action::kSecondary);key(Action::kSecondary);
+        assert(app.Current()==Page::Install && fs::exists(other) && fs::exists(deluxe) && app.FilesPresent());
+        key(Action::kBack);assert(app.Current()==Page::Hub);
+        std::cout<<"PASS install in the launcher, disc image deleted only after two presses\n";
+    }
     key(Action::kSelect);assert(app.Current()==Page::Files);key(Action::kBack);
     key(Action::kBack);assert(!key(Action::kSelect));
     fs::remove_all(temp);

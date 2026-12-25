@@ -91,8 +91,11 @@ Both r1805 packages use the same program. Keep only one Deluxe ZIP on the card.
 
 1. Hold **R** while starting an installed game to open the Homebrew Menu with full application memory.
 2. Open **RB3Nx2**, select **Install game** and press **A**. Wait for installation to finish.
-3. You can then remove the ISO and Deluxe ZIP from the SD card. Keep `/rb3-game/game/` and `/rb3-game/saves/`.
+3. You can then remove the ISO and Deluxe ZIP from the SD card. Versions after 0.28.0 offer to delete the ISO
+   for you when the installation finishes, and only do so if you confirm. Keep `/rb3-game/game/` and `/rb3-game/saves/`.
    Save a copy of your original ISO and matching Deluxe ZIP elsewhere in case you reinstall later.
+
+To do this part on a PC instead, see [Unpack the game yourself](#unpack-the-game-yourself).
 
 <a id="step-5-play"></a>
 
@@ -100,6 +103,43 @@ Both r1805 packages use the same program. Keep only one Deluxe ZIP on the card.
 
 Choose **Settings**, set each player's instrument and press **+** to save. Choose **Play**.
 The first launch takes longer while the game lists your songs. When you see the city, press **+** to join.
+
+## Unpack the game yourself
+
+**Install game** unpacks the ISO on the console. If you prefer, do it on a PC and copy only the finished game.
+The ISO and the Deluxe ZIP then never go on the SD card, so about 7 GB of free space is enough.
+You still need `/switch/rb3nx2.nro` from the SD ZIP, and a Deluxe version that matches it (r1805 for 0.28.0).
+
+**With the included script.** Install [Python 3.10 or newer](https://www.python.org/downloads/), download this repository
+via **Code → Download ZIP** and extract it. No other tools are needed. In a terminal in the extracted folder, run
+
+```sh
+python switch2/tools/prepare_assets.py --iso "Rock Band 3.iso" --deluxe "RB3DX-Xbox.zip" --out game
+```
+
+with the paths of your own files. It checks both files, then makes a folder named `game`. Copy that folder to
+`/rb3-game/` on the card.
+
+**With an Xbox 360 ISO extractor**, such as [extract-xiso](https://github.com/XboxDev/extract-xiso):
+
+1. Extract the ISO on your PC.
+2. From its `gen` folder, copy `main_xbox.hdr` and **every** `main_xbox_*.ark` file to `/rb3-game/game/gen/`.
+   Leave the disc's own `default.xex` out. It is the older program, without Title Update 5.
+3. Extract the Deluxe ZIP into `/rb3-game/game/`. It adds `default.xex` and the two `gen/patch_xbox` files.
+
+Either way, the card should end up like this:
+
+```text
+/switch/rb3nx2.nro
+/rb3-game/game/default.xex              from Deluxe
+/rb3-game/game/gen/main_xbox.hdr        from the disc
+/rb3-game/game/gen/main_xbox_0.ark      from the disc, and all the other numbers
+/rb3-game/game/gen/patch_xbox.hdr       from Deluxe
+/rb3-game/game/gen/patch_xbox_0.ark     from Deluxe
+```
+
+Start RB3Nx2 and open **Game files** to check them, then choose **Play**. The script also writes `nx2-sizes.txt`,
+which lets the launcher notice a part that is missing or cut short. Without it, only the first parts are checked.
 
 ## Updating
 
@@ -185,9 +225,7 @@ Only follow these steps if you're building or changing the port. The SD release 
 The [developer guide](switch2/README.md#build) lists tool versions and commands for manual builds.
 Keep game-derived files out of source contributions.
 
-If you already have a compatible program and extracted disc files, you can also install the data by hand.
-Copy `gen/main_xbox*` from the disc to `/rb3-game/game/gen/` and extract the matching Deluxe package
-into `/rb3-game/game/`. The console installer takes an ISO and an unopened Deluxe ZIP instead.
+To prepare only the game data, see [Unpack the game yourself](#unpack-the-game-yourself).
 
 </details>
 
