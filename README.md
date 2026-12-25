@@ -33,6 +33,15 @@ You need exactly these two. This project can't give you either of them.
 
 Rock Band 3 Deluxe is a free upgrade made by fans. It is required here, because RB3Nx2 is built around its version of the game program. It already includes the official Title Update 5, so there is no update to find or install yourself.
 
+**In which form?**
+
+| You have | Accepted | What to do with it |
+| --- | --- | --- |
+| **The disc image** (`.iso`), about 7.8 GB | **Yes** | Give it to `make_game.py`, or put it on the SD card and choose **Install game** |
+| **The Deluxe ZIP** | **Yes, still zipped** | The same. Don't unpack it |
+| The disc image inside a `.7z`, `.zip` or `.rar` | After unpacking | Unpack it, so that you have the `.iso` |
+| The disc's files in a folder | By hand | The build needs the `.iso`. On the SD card, copy `gen/main_xbox*` from the disc into `game/gen`, then unpack the Deluxe ZIP into `game` |
+
 **These will not work:**
 
 | Version | Why |
