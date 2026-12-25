@@ -67,8 +67,8 @@ struct StartupLog {
     }
     void begin(const std::filesystem::path& app,bool linked){
         path=app/"nx2-startup.log";
-        note(linked?"\nNX2 0.26.1 | Private ARM64 game module linked":
-                    "\nNX2 0.26.1 | Launcher only. Game module absent");
+        note(linked?"\nNX2 0.26.2 | Private ARM64 game module linked":
+                    "\nNX2 0.26.2 | Launcher only. Game module absent");
     }
     std::string status() const {
         if(path.empty())return {};

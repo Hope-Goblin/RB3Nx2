@@ -136,7 +136,7 @@ std::optional<Held> heldBy(int player){
     }
     return out;
 }
-constexpr const char* version="0.26.1";
+constexpr const char* version="0.26.2";
 constexpr int maxRows=7;
 constexpr int settingsCount=7;
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};
@@ -390,7 +390,7 @@ void Launcher::home(const Canvas& c,double now){
     }
     DrawStage(c,now,glow);
     DrawLogo(c,72,64);
-    c.text(73,246,18,string("RB3Nx2 ")+version+" by HopeGobling",muted);
+    c.text(73,246,18,string("RB3Nx2 ")+version+" by HopeGoblin",muted);
     constexpr int top=290,step=52,tall=36;
     const float y=float(top+row*step);
     const auto bar=glide.Follow({0,y,4,y+tall},now);

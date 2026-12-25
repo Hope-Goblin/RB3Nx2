@@ -7,8 +7,8 @@ import struct
 import sys
 
 APP = "RB3Nx2 launcher"
-AUTHOR = "HopeGobling"
-VERSION = "0.26.1"
+AUTHOR = "HopeGoblin"
+VERSION = "0.26.2"
 
 
 def ensure(condition, reason):

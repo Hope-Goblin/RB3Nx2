@@ -2,6 +2,10 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## 0.26.2
+
+The port is credited to HopeGoblin, spelled like the GitHub account. The folder and program on the SD card are now called `rb3nx2` everywhere. If yours still have an older name, rename the folder to `rb3nx2` and the program in it to `rb3nx2.nro`. The game, saves and settings move along, because the launcher looks beside itself.
+
 ## 0.26.1
 
 **RB3Nx2.** That is the port's name now, in place of Bandswitch, and the launcher's menu is titled Rock Band III. Older folders, settings and saves keep working. The game itself runs exactly as in 0.26.0.

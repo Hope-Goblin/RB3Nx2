@@ -175,7 +175,7 @@ Still stuck? [Open an issue](../../issues) and add the end of `nx2-startup.log`,
 
 ## Thank you
 
-RB3Nx2 is made by **HopeGobling** and stands on the work of many others:
+RB3Nx2 is made by **HopeGoblin** and stands on the work of many others:
 
 * [slopband3](https://github.com/idio-sync/slopband3) by idio-sync, the desktop version that this port starts from
 * [band3_recomp](https://github.com/ihatecompvir/band3_recomp) by ihatecompvir, the original recompilation

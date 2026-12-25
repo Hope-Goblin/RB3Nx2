@@ -1,4 +1,4 @@
-# RB3Nx2 0.26.1
+# RB3Nx2 0.26.2
 
 The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 
@@ -73,7 +73,7 @@ Git ignores `assets`, `generated` and `build`. Before you publish a change, run 
 
 ## Install
 
-Copy the folder `build/local/rb3nx2` to `sdmc:/switch/`. To update, replace only `rb3nx2.nro` and leave `game` and `saves` alone. Any folder name works, because the launcher looks beside its own NRO. A folder called `slopband3` from an older version can stay as it is.
+Copy the folder `build/local/rb3nx2` to `sdmc:/switch/`. To update, replace only `rb3nx2.nro` and leave `game` and `saves` alone. Any folder name works, because the launcher looks beside its own NRO. If yours still has a name from an older version, rename the folder to `rb3nx2` and the program in it to `rb3nx2.nro`.
 
 1. Start **RB3Nx2**. In **Settings**, choose the instrument of each player and press **+** to save.
 2. Choose **Play**. The first start creates the song cache and takes longer.
