@@ -1,4 +1,4 @@
-# RB3Nx2 0.26.2
+# RB3Nx2 0.27.0
 
 The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 
@@ -75,6 +75,8 @@ Git ignores `assets`, `generated` and `build`. Before you publish a change, run 
 
 Copy the folder `build/local/rb3nx2` to `sdmc:/switch/`. To update, replace only `rb3nx2.nro` and leave `game` and `saves` alone. Any folder name works, because the launcher looks beside its own NRO. If yours still has a name from an older version, rename the folder to `rb3nx2` and the program in it to `rb3nx2.nro`.
 
+The console can also make the `game` folder itself. Put `rb3nx2.nro`, your disc image (`.iso`) and `RB3DX-Xbox.zip` into `sdmc:/switch/rb3nx2/`, start it and choose **Install game**. It checks both files first, among them that the program in the ZIP is the exact one that your NRO was made from. Then it copies the archives from the disc and unpacks Deluxe with its checksums. **B** stops, and the next install continues there. The program is written last, so a half install never starts. The card has to be exFAT and needs about 15 GB free until you delete the two files.
+
 1. Start **RB3Nx2**. In **Settings**, choose the instrument of each player and press **+** to save.
 2. Choose **Play**. The first start creates the song cache and takes longer.
 3. Press **+** in the city to join as Player 1, then follow the calibration.
@@ -120,7 +122,8 @@ Turn on **Settings**, **Microphone** in the launcher, sing to check the meter an
 
 | Name | Purpose |
 | --- | --- |
-| `game` | Your game. Never written |
+| `game` | Your game. Only **Install game** writes to it |
+| A disc image and `RB3DX-Xbox.zip` | Only for **Install game**. Any `.iso` and `.zip` name works |
 | `saves` | Profiles, scores and settings. Copy it to back it up |
 | `nx2.toml` | The launcher's settings |
 | `nx2-startup.log` | One section per start. Attach the last one to a report, after a look at what it contains |

@@ -178,7 +178,7 @@ int main(int argc,char** argv){
         Canvas c{buffer.data()+stride,stride};
         if(std::string_view(name)=="home" || std::string_view(name)=="data"){
             Launcher preview("sdmc:/switch/rb3nx2");
-            if(std::string_view(name)=="data")preview.Handle(Action::kSelect,now);
+            if(std::string_view(name)=="data"){preview.Handle(Action::kSelect,now);preview.Handle(Action::kReset,now);}
             preview.Paint(c,now+0.15,false,59.91);
         }else app.Paint(c,now+0.15,false,59.91);
         if(expectedFrets>=0){
@@ -211,7 +211,12 @@ int main(int argc,char** argv){
         std::cout<<"PASS "<<kindWords.size()<<" kind words, "<<seen.size()<<" seen in 400 openings\n";
     }
     TestAudioRoute(4);capture("home-guitar-sound");
-    key(Action::kSelect);assert(app.Current()==Page::Files);capture("data");
+    key(Action::kSelect);assert(app.Current()==Page::Install && !app.Installing());capture("install");
+    writeTestFile(base/"wrong.iso","not a disc");writeTestFile(base/"wrong.zip","not a ZIP");
+    key(Action::kSelect);assert(app.Current()==Page::Install && !app.Installing());capture("install-wrong");
+    fs::remove(base/"wrong.iso");fs::remove(base/"wrong.zip");
+    key(Action::kReset);assert(app.Current()==Page::Files);capture("data");
+    key(Action::kReset);assert(app.Current()==Page::Install);
     key(Action::kBack);key(Action::kDown);key(Action::kSelect);
     assert(app.Current()==Page::Preferences);
     assert(app.FastMenus() && app.TapStrum());

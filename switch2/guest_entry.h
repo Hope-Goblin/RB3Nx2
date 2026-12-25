@@ -10,6 +10,8 @@ struct GuestApi {
     int (*highestFret)(unsigned);
     double (*tickToTime)(double,double);
     double (*timeToTick)(double,double);
+    // The default.xex that this module was made from.
+    unsigned long long programSize=0,programFingerprint=0;
 };
 inline const GuestApi* module=nullptr;
 }

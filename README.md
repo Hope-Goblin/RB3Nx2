@@ -108,6 +108,10 @@ switch
             └── patch_xbox_0.ark
 ```
 
+**Later, on an empty SD card,** you don't need the PC steps again. Keep three files somewhere safe: your `rb3nx2.nro`, your disc image and your `RB3DX-Xbox.zip`. Copy them together into `switch/rb3nx2`, start RB3Nx2 and choose **Install game**. The console makes the `game` folder by itself. When it is done you can delete the disc image and the ZIP from the card.
+
+This needs a card formatted as exFAT, because the disc image is larger than 4 GB, and about 15 GB of free space while it installs. A new version of Deluxe needs a new `rb3nx2.nro`, so keep the ZIP that you made yours with.
+
 ### Step 5. Play
 
 1. Open the homebrew menu on your Switch 2 and start **RB3Nx2**.
@@ -148,7 +152,8 @@ The game can flash strongly. Stop if you are sensitive to that.
 | Title ID does not match Rock Band 3 | It is a different game |
 | Update does not have the TU5 build stamp, or Missing patch header | The ZIP is not the Xbox 360 version of Deluxe |
 | "This Deluxe version is not the tested one" | Deluxe has been updated since. It may work. If it doesn't, please [open an issue](../../issues) |
-| The launcher says **Game files needed** | Compare your SD card with the picture in step 4. **Game files** in the launcher shows what is missing |
+| The launcher says **Game files needed** | Choose **Install game**, or compare your SD card with the picture in step 4. **Game files** shows what is missing |
+| **Install game** says that the ZIP is another version of Deluxe | Use the ZIP that you made your `rb3nx2.nro` with, or do steps 2 and 3 again with the new one |
 | The sound comes out of the guitar's receiver | On the console, open System Settings, Audio, **Audio Output Source** and choose the speakers or the TV |
 
 Still stuck? [Open an issue](../../issues) and add the end of `nx2-startup.log`, which is next to `rb3nx2.nro` on your SD card. Please never attach game files.

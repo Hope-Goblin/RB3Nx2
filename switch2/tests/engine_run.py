@@ -139,7 +139,10 @@ def main():
     # Send the private source through stdin. Remove the test executable after use.
     with tempfile.TemporaryDirectory(prefix="leaf-",dir=out) as tmp:
         exe = Path(tmp)/("verify.exe" if os.name=="nt" else "verify")
-        cmd = [cxx, "-std=c++23", "-O1", "-mssse3", "-I",sdk,"-I",NX,"-I",gen,
+        # The version check has its own test.
+        (Path(tmp)/"guest_fingerprint.h").write_text(
+            "namespace band3::nx2::layout { inline constexpr unsigned long long fileSize=1, fingerprint=1; }\n")
+        cmd = [cxx, "-std=c++23", "-O1", "-mssse3", "-I",sdk,"-I",NX,"-I",gen,"-I",tmp,
                "-DSPDLOG_FMT_EXTERNAL", "-DSPDLOG_COMPILED_LIB", "-DFMT_HEADER_ONLY",
                "-fno-strict-aliasing","-fwrapv","-fno-fast-math","-ffp-contract=off",
                "-ffunction-sections","-fdata-sections","-Wl,--gc-sections",

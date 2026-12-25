@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Local-build bridge. Only the private link provides the generated symbols.
 #include "guest_entry.h"
+#include "guest_fingerprint.h"
 #include <rex/ppc/context.h>
 #include <bit>
 #include <array>
@@ -43,7 +44,7 @@ double convert(double value,double bpm,PPCFunc* call){
 }
 double timeFor(double tick,double bpm){return convert(tick,bpm,SimpleTempoMap__TickToTime);}
 double tickFor(double ms,double bpm){return convert(ms,bpm,SimpleTempoMap__TimeToTick);}
-const GuestApi implementation{BootImage,highest,timeFor,tickFor};
+const GuestApi implementation{BootImage,highest,timeFor,tickFor,layout::fileSize,layout::fingerprint};
 }
 // Explicit anchor for the private link. The ordinary host has no module.
 extern "C" void band3_install_module(){module=&implementation;}

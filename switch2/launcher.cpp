@@ -31,6 +31,9 @@
 #include <optional>
 #include <rex/memory/mapped_memory.h>
 #include <system_error>
+#ifdef __SWITCH2__
+#include <switch.h>
+#endif
 
 namespace band3::nx2 {
 namespace ui=launcher::ui;
@@ -136,7 +139,20 @@ std::optional<Held> heldBy(int player){
     }
     return out;
 }
-constexpr const char* version="0.26.2";
+// Copying takes minutes without a press of a button.
+void keepAwake(bool on){
+#ifdef __SWITCH2__
+    appletSetMediaPlaybackState(on);
+#else
+    (void)on;
+#endif
+}
+string gigabytes(uint64_t bytes){
+    char text[32];
+    std::snprintf(text,sizeof text,"%.1f",double(bytes)/1e9);
+    return text;
+}
+constexpr const char* version="0.27.0";
 constexpr int maxRows=7;
 constexpr int settingsCount=7;
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};
@@ -277,6 +293,27 @@ void Launcher::open(Page to){
     audio_service.Stop();message.clear();glide.Reset();active=to;
     if(to==Page::Songs){worker.Start(base/"songs");song=0;}
     if(to==Page::Preferences)option=0;
+    if(to==Page::Install){installed=false;sources=FindInstallFiles(base);}
+}
+void Launcher::startInstall(){
+    message.clear();
+    const InstallProgram program=module?InstallProgram{module->programSize,module->programFingerprint}:InstallProgram{};
+    if(!installer.Start(sources,base/"game",program)){message="Cannot start the install.";return;}
+    stopping=false;installStart=-1;
+    keepAwake(true);
+    startupLog.note("Install started from "+pathText(sources.iso.filename())+" and "+pathText(sources.zip.filename()));
+}
+void Launcher::finishInstall(){
+    const auto result=installer.Poll();
+    if(!result)return;
+    keepAwake(false);
+    startupLog.note(result->ok?"Install finished":result->stopped?"Install stopped":"Install failed. "+result->problem);
+    Refresh();
+    installed=result->ok && data.ok;
+    if(installed)return;
+    sources=FindInstallFiles(base);
+    message=result->stopped?"Stopped. Install again to continue where it was.":
+            !result->ok?result->problem:"The files are copied, but the check failed. Game files shows why.";
 }
 bool Launcher::Handle(Action a,double now){
     if(pending)return true;
@@ -294,13 +331,17 @@ bool Launcher::Handle(Action a,double now){
         }
         return true;
     }
+    if(active==Page::Install && installer.Running()){
+        if(back && !stopping){stopping=true;installer.Stop();}
+        return true;
+    }
     if(back){if(active==Page::Hub){row=int(menu.size())-1;}else open(Page::Hub);return true;}
     if(active==Page::Hub){
         if(a==Action::kSecondary)open(Page::Songs);
         else if(vertical)row=ui::MoveSelection(row,vertical,int(menu.size()),true,[&](int i){return menu[i].enabled;});
         else if(select&&row>=0&&menu[row].enabled){
             switch(menu[row].item){
-                case HubItem::kFindGame:open(Page::Files);break;
+                case HubItem::kFindGame:open(data.ok?Page::Files:Page::Install);break;
                 case HubItem::kPlay:queueStart();break;
                 case HubItem::kSettings:open(Page::Preferences);break;
                 case HubItem::kTestControllers:open(Page::Controllers);break;
@@ -310,10 +351,16 @@ bool Launcher::Handle(Action a,double now){
         }
     }else if(active==Page::Files){
         if(a==Action::kSecondary)queueStart();
+        else if(a==Action::kReset)open(Page::Install);
         else if(select){Refresh();message="Folder check complete";}
         else if(horizontal&&matches.size()>1){
             match=size_t(ui::MoveSelection(int(match),horizontal,int(matches.size()),true));selectFolder();
         }
+    }else if(active==Page::Install){
+        if(a==Action::kReset)open(Page::Files);
+        else if(select && installed)queueStart();
+        else if(select && sources.ready())startInstall();
+        else if(select || a==Action::kSecondary){open(Page::Install);message="Looked again";}
     }else if(active==Page::Songs){
         if(a==Action::kSecondary)open(Page::Songs);
         else if(!library.songs.empty())song=ui::MoveSelection(song,vertical+horizontal*maxRows,
@@ -348,6 +395,7 @@ bool Launcher::Handle(Action a,double now){
 void Launcher::Paint(const Canvas& c,double now,bool docked,double fps,unsigned hz){
     PublishPads(Pads(),instruments);
     if(worker.Poll(library))song=0;
+    finishInstall();
     if(pending){loading(c,now);return;}
     if(active==Page::Hub)home(c,now);
     else DrawStageDark(c);
@@ -361,6 +409,7 @@ void Launcher::Paint(const Canvas& c,double now,bool docked,double fps,unsigned 
     switch(active){
         case Page::Hub:break;
         case Page::Files:header(c,"Game files");files(c);break;
+        case Page::Install:header(c,"Install game");install(c,now);break;
         case Page::Preferences:header(c,"Settings");settings(c,now);break;
         case Page::Controllers:header(c,"Test controllers");devices(c);break;
         case Page::Songs:header(c,"Local songs");songs(c);break;
@@ -400,7 +449,7 @@ void Launcher::home(const Canvas& c,double now){
         const int yy=top+step*int(i);
         const bool lit=int(i)==row;
         const string name=item.item==HubItem::kPlay && module?"Play":
-            item.item==HubItem::kFindGame&&data.ok?"Game files":
+            item.item==HubItem::kFindGame?data.ok?"Game files":"Install game":
             item.item==HubItem::kTestControllers?"Test controllers":string(ui::HubItemName(item.item));
         c.text(72,yy+30,35,name,lit?white:item.enabled?RGB(176,170,161):RGB(98,93,88),lit);
         if(item.item==HubItem::kTestControllers && countPads()){
@@ -412,7 +461,7 @@ void Launcher::home(const Canvas& c,double now){
     if(!data.ok || (module && !image_ready) || !startupLog.last_ok){
         const bool files=!data.ok || !image_ready;
         c.text(72,586,20,files?"Game files needed":"Cannot write the log",coral,true);
-        paragraph(c,72,613,19,!data.ok?launcher::ProblemTitle(data.problem):!image_ready?image_status:
+        paragraph(c,72,613,19,!data.ok?"Choose Install game to copy them from your disc image and Deluxe.":!image_ready?image_status:
                "Check that the SD card can be written.",white,false,400);
     }else if(!module){
         c.text(72,586,20,"Launcher only",coral,true);
@@ -442,10 +491,68 @@ void Launcher::files(const Canvas& c){
     if(!startupLog.path.empty())c.text(72,597,19,startupLog.status(),startupLog.last_ok?green:coral,false,1148);
     if(matches.size()>1)c.right(1208,597,21,"Folder "+std::to_string(match+1)+" of "+std::to_string(matches.size()));
     const bool playable=module&&data.ok&&image_ready;
-    if(playable && matches.size()>1)hints(c,{{"X","Play"},{"A","Check again"},{"<","Folder"},{"B","Back"}});
-    else if(playable)hints(c,{{"X","Play"},{"A","Check again"},{"B","Back"}});
-    else if(matches.size()>1)hints(c,{{"A","Check again"},{"<","Folder"},{"B","Back"}});
-    else hints(c,{{"A","Check again"},{"B","Back"}});
+    if(playable && matches.size()>1)hints(c,{{"X","Play"},{"A","Check again"},{"Y","Install"},{"<","Folder"},{"B","Back"}});
+    else if(playable)hints(c,{{"X","Play"},{"A","Check again"},{"Y","Install"},{"B","Back"}});
+    else if(matches.size()>1)hints(c,{{"A","Check again"},{"Y","Install"},{"<","Folder"},{"B","Back"}});
+    else hints(c,{{"A","Check again"},{"Y","Install"},{"B","Back"}});
+}
+void Launcher::install(const Canvas& c,double now){
+    if(installer.Running()){
+        const auto status=installer.Status();
+        if(installStart<0 && status.copied)installStart=now;
+        const double part=status.total?std::clamp(double(status.done)/double(status.total),0.,1.):0;
+        c.text(72,250,30,stopping?"Stopping":status.copied?"Copying your game":"Checking the files",white,true);
+        c.right(1208,250,30,std::to_string(int(part*100))+"%",gold,true);
+        c.box(72,280,1136,14,7,rule);
+        if(part>0)c.box(72,280,float(std::max(14.,1136*part)),14,7,gold);
+        c.text(72,336,22,gigabytes(status.done)+" of "+gigabytes(status.total)+" GB",white);
+        const double spent=installStart<0?0:now-installStart;
+        if(spent>4 && !stopping){
+            const double left=spent*double(status.total-std::min(status.done,status.total))/double(status.copied);
+            const int minutes=int(left/60+.999);
+            c.right(1208,336,22,left<60?"Less than a minute left":"About "+std::to_string(minutes)+" minutes left",white);
+        }
+        c.text(72,370,20,status.file,muted);
+        c.text(72,611,20,"Leave the console on and this program open. If it stops, the next install continues from there.",muted);
+        hints(c,{{"B","Stop"}});
+        return;
+    }
+    if(installed){
+        c.text(72,250,30,"Rock Band 3 is installed",green,true);
+        c.text(72,300,22,"The disc image and the ZIP are no longer needed. You can delete both from the SD card.",white,false,1136);
+        const bool playable=module && image_ready;
+        if(!playable)c.text(72,340,22,module?image_status:"This is the launcher only. Playing needs the NRO built from your own game.",coral,false,1136);
+        if(playable)hints(c,{{"A","Play"},{"B","Back"}});
+        else hints(c,{{"Y","Game files"},{"B","Back"}});
+        return;
+    }
+    struct Row {const char* name;const char* what;const fs::path& file;const string& problem;};
+    const Row rows[]={{"Rock Band 3","A disc image for the Xbox 360. Its name ends in .iso.",sources.iso,sources.isoProblem},
+        {"Rock Band 3 Deluxe","The Xbox download from rb3dx.milohax.org, RB3DX-Xbox.zip.",sources.zip,sources.zipProblem}};
+    for(int i=0;i<2;++i){
+        const int y=176+i*92;
+        const auto& r=rows[i];
+        line(c,y);
+        c.text(72,y+38,25,r.name,white,true);
+        c.text(72,y+70,20,r.problem.empty()?string(r.what):r.problem,r.problem.empty()?muted:coral);
+        const bool found=!r.file.empty();
+        c.right(1208,y+38,22,!found?"Not found":ui::ShortPath(pathText(r.file.filename()),560,[&](auto t){return float(c.width(22,t,true));}),
+                found && r.problem.empty()?green:coral,true);
+    }
+    line(c,176+2*92);
+    if(sources.ready()){
+        c.text(72,410,22,"Ready. The finished game takes "+gigabytes(sources.bytes)+" GB"+
+            (sources.free?", and the SD card has "+gigabytes(*sources.free)+" GB free.":"."),white,false,1136);
+        c.text(72,444,20,"Both files stay as they are. When the install is done you can delete them.",muted,false,1136);
+        if(data.ok)c.text(72,478,20,"The game is already installed. Installing again only copies what is missing or new.",muted,false,1136);
+    }else{
+        c.text(72,410,22,"Copy both files into this folder, next to the program:",white);
+        c.text(72,444,22,pathText(base),white,true,1136);
+        c.text(72,478,20,"The disc image is larger than 4 GB, so the SD card has to be formatted as exFAT.",muted,false,1136);
+    }
+    if(!message.empty())c.text(72,611,22,message,message=="Looked again"?white:coral,true,1136);
+    if(sources.ready())hints(c,{{"A","Install"},{"X","Look again"},{"Y","Game files"},{"B","Back"}});
+    else hints(c,{{"A","Look again"},{"Y","Game files"},{"B","Back"}});
 }
 void Launcher::settings(const Canvas& c,double now){
     const string rows[]={"Volume","P"+std::to_string(seat+1)+" instrument","Launcher frame rate","Test sound","Menu graphics","Guitar strum","Microphone"};

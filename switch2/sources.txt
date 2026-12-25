@@ -49,6 +49,7 @@ switch2/rexthread/library_worker.cpp
 switch2/rexfs/mount.cpp
 switch2/rexfs/mapped_memory.cpp
 switch2/asset_sizes.cpp
+switch2/install.cpp
 switch2/image/xex.cpp
 switch2/guestmem/arena.cpp
 switch2/xaudio_bridge.cpp

@@ -2,6 +2,10 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## 0.27.0
+
+**Install the game on the console.** Copy your disc image and `RB3DX-Xbox.zip` next to `rb3nx2.nro` and choose **Install game**. The launcher finds both by itself, says what is wrong with a file that doesn't fit, and makes the `game` folder that [prepare_assets.py](../tools/prepare_assets.py) makes on a PC. It shows the progress and the time left, keeps the console awake and can be stopped and continued. Before it copies anything, it checks that the program in the ZIP is the one that this NRO was compiled from. From a real disc image and Deluxe r1805, all 14 files came out identical to the PC's on a PC. It has not run on a console yet. A finished `game` folder keeps working as it is.
+
 ## 0.26.2
 
 The port is credited to HopeGoblin, spelled like the GitHub account. The folder and program on the SD card are now called `rb3nx2` everywhere. If yours still have an older name, rename the folder to `rb3nx2` and the program in it to `rb3nx2.nro`. The game, saves and settings move along, because the launcher looks beside itself.

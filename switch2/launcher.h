@@ -4,6 +4,7 @@
 #include <vector>
 #include "screen.h"
 #include "library.h"
+#include "install.h"
 #include "audio_service.h"
 #include "rexthread/library_worker.h"
 #include "pads.h"
@@ -14,7 +15,7 @@
 namespace band3::nx2 {
 class Launcher {
 public:
-    enum class Page { Hub, Files, Preferences, Controllers, Songs };
+    enum class Page { Hub, Files, Preferences, Controllers, Songs, Install };
     explicit Launcher(std::filesystem::path dir);
     bool Handle(launcher::ui::Action action, double time);
     bool Pending() const {return pending;}
@@ -29,6 +30,7 @@ public:
     int Instrument(int seat) const {return instruments.at(seat);}
     void Suspend(){audio_service.Stop();}
     bool Scanning() const {return worker.Busy();}
+    bool Installing() const {return installer.Running();}
     bool FilesPresent() const {return data.ok;}
     const std::filesystem::path& GameRoot() const {return root;}
     void Refresh();
@@ -40,6 +42,10 @@ private:
     AudioService audio_service;
     Library library;
     LibraryWorker worker;
+    InstallFiles sources;
+    InstallWorker installer;
+    bool installed=false,stopping=false;
+    double installStart=-1;
     std::vector<launcher::ui::HubEntry> menu;
     launcher::ui::Glide glide;
     Page active=Page::Hub;
@@ -57,11 +63,14 @@ private:
     void selectFolder();
     bool persist();
     void open(Page to);
+    void startInstall();
+    void finishInstall();
     void header(const Canvas&,const char* title);
     void loading(const Canvas&,double);
     void kind(const Canvas&);
     void home(const Canvas&,double);
     void files(const Canvas&);
+    void install(const Canvas&,double);
     void settings(const Canvas&,double);
     void devices(const Canvas&);
     void songs(const Canvas&);
