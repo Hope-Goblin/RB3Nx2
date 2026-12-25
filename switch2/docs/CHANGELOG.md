@@ -2,6 +2,10 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## 0.28.0
+
+**A folder of its own for the game.** The program is now `/switch/rb3nx2.nro`, and everything else is in `/rb3-game` at the root of the card: paste your disc image and the Deluxe ZIP there and choose **Install game**. An install of an older version moves there by itself at the first start: the folders are renamed, so it takes no time or space, and nothing that is already in `/rb3-game` is replaced. In a folder of its own the program keeps everything beside itself, as before. The rules are tested on a PC. They have not run on a console yet.
+
 ## 0.27.0
 
 **Install the game on the console.** Copy your disc image and `RB3DX-Xbox.zip` next to `rb3nx2.nro` and choose **Install game**. The launcher finds both by itself, says what is wrong with a file that doesn't fit, and makes the `game` folder that [prepare_assets.py](../tools/prepare_assets.py) makes on a PC. It shows the progress and the time left, keeps the console awake and can be stopped and continued. Before it copies anything, it checks that the program in the ZIP is the one that this NRO was compiled from. From a real disc image and Deluxe r1805, all 14 files came out identical to the PC's on a PC. It has not run on a console yet. A finished `game` folder keeps working as it is.

@@ -1,4 +1,4 @@
-# RB3Nx2 0.27.0
+# RB3Nx2 0.28.0
 
 The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 
@@ -39,7 +39,7 @@ See [the changelog](docs/CHANGELOG.md) for each version and [the technical notes
 
 ## Build
 
-**With the script.** `python switch2/make_game.py --iso YOUR_ISO --deluxe DELUXE_ZIP` does everything below, downloads ReXGlue by itself and leaves the folder for the SD card in `build/my-game/rb3nx2`. `--help` lists its options.
+**With the script.** `python switch2/make_game.py --iso YOUR_ISO --deluxe DELUXE_ZIP` does everything below, downloads ReXGlue by itself and leaves the two folders for the SD card in `build/my-game/sd-card`. `--help` lists its options.
 
 **By hand.** These are the same steps, for changing the port.
 
@@ -54,10 +54,10 @@ python switch2/tools/build.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_DIR --o
 **2. Your game folder.**
 
 ```sh
-python switch2/tools/prepare_assets.py --iso YOUR_ISO --deluxe DELUXE_ZIP --out build/local/rb3nx2/game
+python switch2/tools/prepare_assets.py --iso YOUR_ISO --deluxe DELUXE_ZIP --out build/local/rb3-game/game
 ```
 
-Copy `build/local/rb3nx2/game/default.xex` to `assets/default.xex`.
+Copy `build/local/rb3-game/game/default.xex` to `assets/default.xex`.
 
 **3. The game.** The first command writes about 200 C++ files to `generated`. Compiling them takes a while. `--resume` continues after an interruption.
 
@@ -67,15 +67,17 @@ python switch2/tools/build_guest.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_D
 python switch2/tools/link_local.py --vulkan OUNCEVK_DIR --devkitpro DEVKITPRO_DIR --host build/nx2 --guest build/guest --out build/private
 ```
 
-Copy `build/private/rb3nx2.nro` to `build/local/rb3nx2/`.
+Copy `build/private/rb3nx2.nro` to `build/local/switch/`.
 
 Git ignores `assets`, `generated` and `build`. Before you publish a change, run `python switch2/tools/check_source.py`. It looks for game files, translated code and private paths.
 
 ## Install
 
-Copy the folder `build/local/rb3nx2` to `sdmc:/switch/`. To update, replace only `rb3nx2.nro` and leave `game` and `saves` alone. Any folder name works, because the launcher looks beside its own NRO. If yours still has a name from an older version, rename the folder to `rb3nx2` and the program in it to `rb3nx2.nro`.
+Copy the two folders in `build/local` to the root of the SD card: the program is `sdmc:/switch/rb3nx2.nro`, and all the rest is in `sdmc:/rb3-game`. To update, replace only `rb3nx2.nro`.
 
-The console can also make the `game` folder itself. Put `rb3nx2.nro`, your disc image (`.iso`) and `RB3DX-Xbox.zip` into `sdmc:/switch/rb3nx2/`, start it and choose **Install game**. It checks both files first, among them that the program in the ZIP is the exact one that your NRO was made from. Then it copies the archives from the disc and unpacks Deluxe with its checksums. **B** stops, and the next install continues there. The program is written last, so a half install never starts. The card has to be exFAT and needs about 15 GB free until you delete the two files. `RB3DX-Xbox-CustomCharacters.zip` of r1805 has the same program and works in place of `RB3DX-Xbox.zip`. Keep one ZIP in the folder: with several, the first in the alphabet that fits is used.
+Versions before 0.28.0 lived in `sdmc:/switch/rb3nx2`. The first start of `sdmc:/switch/rb3nx2.nro` moves the `game`, `saves` and `songs` folders and `nx2.toml` from there to `sdmc:/rb3-game`, if that has no game and no saves yet. It renames them, so it takes no time. A program in a folder of its own, under any name, still keeps everything beside itself ([home.h](home.h)).
+
+The console can also make the `game` folder itself. Put your disc image (`.iso`) and `RB3DX-Xbox.zip` into `sdmc:/rb3-game`, start RB3Nx2 and choose **Install game**. It checks both files first, among them that the program in the ZIP is the exact one that your NRO was made from. Then it copies the archives from the disc and unpacks Deluxe with its checksums. **B** stops, and the next install continues there. The program is written last, so a half install never starts. The card has to be exFAT and needs about 15 GB free until you delete the two files. `RB3DX-Xbox-CustomCharacters.zip` of r1805 has the same program and works in place of `RB3DX-Xbox.zip`. Keep one ZIP in the folder: with several, the first in the alphabet that fits is used.
 
 1. Start **RB3Nx2**. In **Settings**, choose the instrument of each player and press **+** to save.
 2. Choose **Play**. The first start creates the song cache and takes longer.
@@ -118,7 +120,7 @@ The receiver is also a USB headset, and the console sends its sound there. To ch
 
 Turn on **Settings**, **Microphone** in the launcher, sing to check the meter and press **+** to save. In the game a second controller joins and picks Vocals. The game does not play your voice back. Speakers close to the console can leak into its microphone. A headset or the TV's sound avoids that.
 
-## Files beside the NRO
+## Files in `/rb3-game`
 
 | Name | Purpose |
 | --- | --- |

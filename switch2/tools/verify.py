@@ -8,7 +8,7 @@ import sys
 
 APP = "RB3Nx2 launcher"
 AUTHOR = "HopeGoblin"
-VERSION = "0.27.0"
+VERSION = "0.28.0"
 
 
 def ensure(condition, reason):

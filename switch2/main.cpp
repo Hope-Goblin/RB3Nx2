@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // libounce application entry of RB3Nx2, the Switch 2 port of slopband3.
 #include <switch.h>
+#include "home.h"
 #include "audio.h"
 #include "guest_entry.h"
 #include "guest/menu_load.h"
@@ -143,20 +144,19 @@ extern "C" bool band3_present_frame(const uint32_t* rgba,uint32_t w,uint32_t h){
 }
 int main(int argc,char** argv){
     using namespace band3::nx2;
-    // Used only without a path from the loader. Older versions had other names.
-    std::filesystem::path root="sdmc:/switch/rb3nx2";
-    for(const char* older:{"sdmc:/switch/bandswitch","sdmc:/switch/slopband3"})
-        if(std::error_code ec;!std::filesystem::is_directory(root,ec) && std::filesystem::is_directory(older,ec))root=older;
     band3::CaptureProcessArgs(argc,argv);
+    std::filesystem::path exe;   // stays empty without a path from the loader
     if(auto path=band3::ProcessExecutable(); !path.empty()){
         auto ext=path.extension().string();
         for(auto& c:ext)if(c>='A' && c<='Z')c+=('a'-'A');
-        if(path.string().starts_with("sdmc:/") && path.has_filename()
-            && ext==".nro" && path.parent_path().has_filename())root=path.parent_path();
+        if(path.string().starts_with("sdmc:/") && path.has_filename() && ext==".nro")exe=path;
     }
+    const auto home=FindHome(exe);
+    const auto& root=home.folder;
     // Standard launcher locations do not guarantee a writable working directory.
     if(band3_install_module)band3_install_module();
     startupLog.begin(root,module!=nullptr);
+    if(!home.moved.empty())startupLog.note("Moved here from switch/"+home.moved);
     if(module && band3_try_display)gpuDisplay=band3_try_display();
     vulkanDisplayActive=gpuDisplay!=nullptr;
     if(gpuDisplay)surface.resize(1280u*720u);

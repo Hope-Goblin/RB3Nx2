@@ -18,7 +18,7 @@ It looks for game files, translated code and private paths. The same check runs 
 
 ## Reporting a problem
 
-Use the **Switch 2 problem** form. The last section of `nx2-startup.log`, which lies beside the NRO, answers most questions. Say what you played: song, instrument, difficulty, handheld or docked, and which controller.
+Use the **Switch 2 problem** form. The last section of `nx2-startup.log`, which is in `/rb3-game` on the SD card, answers most questions. Say what you played: song, instrument, difficulty, handheld or docked, and which controller.
 
 ## Changing code
 

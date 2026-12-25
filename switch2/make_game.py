@@ -158,10 +158,13 @@ def main():
     check_tools(devkit, vulkan)
 
     work = args.out.expanduser().resolve()
-    ready = work / "rb3nx2"
-    game = ready / "game"
+    ready = work / "sd-card"
+    game = ready / "rb3-game/game"
     private = work / "translation"
-    ready.mkdir(parents=True, exist_ok=True)
+    (ready / "switch").mkdir(parents=True, exist_ok=True)
+    game.parent.mkdir(exist_ok=True)
+    if (work / "rb3nx2/game").is_dir() and not game.is_dir():
+        (work / "rb3nx2/game").rename(game)  # made by a version before 0.28.0
     (private / "assets").mkdir(parents=True, exist_ok=True)
     tools = NX / "tools"
     common = ("--devkitpro", devkit, "--vulkan", vulkan)
@@ -216,8 +219,8 @@ def main():
     steps.title("Putting it together")
     steps.run("5-link", sys.executable, tools / "link_local.py", *common, "--host", work / "launcher",
               "--guest", work / "compiled", "--out", work / "linked")
-    shutil.copyfile(work / "linked/rb3nx2.nro", ready / "rb3nx2.nro")
-    print(f"\nDone! Copy this folder to the switch folder of your SD card:\n\n    {ready}\n")
+    shutil.copyfile(work / "linked/rb3nx2.nro", ready / "switch/rb3nx2.nro")
+    print(f"\nDone! Copy the two folders in here to the root of your SD card:\n\n    {ready}\n")
 
 
 if __name__ == "__main__":

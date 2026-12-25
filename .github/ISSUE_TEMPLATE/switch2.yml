@@ -50,7 +50,7 @@ body:
     attributes:
       label: Startup log
       description: |
-        The last section of `nx2-startup.log`, beside the NRO. Attach the file if it is long. It lists your game folder's file names and controllers.
+        The last section of `nx2-startup.log`, in `/rb3-game` on the SD card. Attach the file if it is long. It lists your game folder's file names and controllers.
       render: text
     validations:
       required: false

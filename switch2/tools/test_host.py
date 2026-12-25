@@ -45,6 +45,7 @@ def run_file_test(source, modules):
     run(cxx,"-Wl,--gc-sections","-o",exe,*dict.fromkeys(o for o in objects if o.stem in modules),test)
     run(exe,out)
 
+run_file_test("switch2/tests/home_test.cpp",set())
 run_file_test("switch2/rexfs/tests/mount_test.cpp",{"mount"})
 run_file_test("switch2/rexfs/tests/window_test.cpp",{"mount","mapped_memory"})
 run_file_test("switch2/tests/asset_sizes_test.cpp",{"asset_sizes"})

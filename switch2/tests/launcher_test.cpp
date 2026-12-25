@@ -177,7 +177,7 @@ int main(int argc,char** argv){
         std::vector<uint32_t> buffer(stride*722,0x77efbabd);
         Canvas c{buffer.data()+stride,stride};
         if(std::string_view(name)=="home" || std::string_view(name)=="data"){
-            Launcher preview("sdmc:/switch/rb3nx2");
+            Launcher preview("sdmc:/rb3-game");
             if(std::string_view(name)=="data"){preview.Handle(Action::kSelect,now);preview.Handle(Action::kReset,now);}
             preview.Paint(c,now+0.15,false,59.91);
         }else app.Paint(c,now+0.15,false,59.91);

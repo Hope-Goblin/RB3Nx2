@@ -40,7 +40,7 @@ Rock Band 3 Deluxe is a free upgrade made by fans. It is required here, because 
 | **The disc image** (`.iso`), about 7.8 GB | **Yes** | Give it to `make_game.py`, or put it on the SD card and choose **Install game** |
 | **The Deluxe ZIP** | **Yes, still zipped** | The same. Don't unpack it |
 | The disc image inside a `.7z`, `.zip` or `.rar` | After unpacking | Unpack it, so that you have the `.iso` |
-| The disc's files in a folder | By hand | The build needs the `.iso`. On the SD card, copy `gen/main_xbox*` from the disc into `game/gen`, then unpack the Deluxe ZIP into `game` |
+| The disc's files in a folder | By hand | The build needs the `.iso`. On the SD card, copy `gen/main_xbox*` from the disc into `rb3-game/game/gen`, then unpack the Deluxe ZIP into `rb3-game/game` |
 
 **These will not work:**
 
@@ -95,19 +95,20 @@ At the top of this page, choose **Code**, then **Download ZIP**. Unpack it somew
 
 Now it works by itself. It copies the game files, translates the game, compiles it and puts everything in one folder. The fourth of its five parts takes the longest, up to half an hour on a small PC. If you have to stop, close the window and run the same command later. It goes on from where it was.
 
-At the end it says **Done!** and shows you a folder called `rb3nx2`.
+At the end it says **Done!** and shows you a folder called `sd-card`, with two folders in it: `switch` and `rb3-game`.
 
 > [!IMPORTANT]
 > The finished `rb3nx2.nro` contains code from your copy of the game. Keep it for yourself and don't upload it anywhere.
 
 ### Step 4. Copy it to your SD card
 
-Copy the whole `rb3nx2` folder into the `switch` folder of your SD card. It should look like this:
+Copy what is inside `sd-card` to the root of your SD card. It should look like this:
 
 ```
-switch
-└── rb3nx2
-    ├── rb3nx2.nro
+SD card
+├── switch
+│   └── rb3nx2.nro
+└── rb3-game
     └── game
         ├── default.xex
         └── gen
@@ -117,13 +118,15 @@ switch
             └── patch_xbox_0.ark
 ```
 
-**Later, on an empty SD card,** you don't need the PC steps again. Keep three files somewhere safe: your `rb3nx2.nro`, your disc image and your `RB3DX-Xbox.zip`. Copy them together into `switch/rb3nx2`, start RB3Nx2 and choose **Install game**. The console makes the `game` folder by itself. When it is done you can delete the disc image and the ZIP from the card.
+**Later, on an empty SD card,** you don't need the PC steps again. Keep three files somewhere safe: your `rb3nx2.nro`, your disc image and your `RB3DX-Xbox.zip`. Copy `rb3nx2.nro` into the `switch` folder. Paste the other two into `/rb3-game`, at the root of the card, start RB3Nx2 and choose **Install game**. If there is no `rb3-game` folder yet, make it, or start RB3Nx2 once and it does. The console makes the `game` folder by itself. When it is done you can delete the disc image and the ZIP from the card.
 
 This needs a card formatted as exFAT, because the disc image is larger than 4 GB, and about 15 GB of free space while it installs. A new version of Deluxe needs a new `rb3nx2.nro`, so keep the ZIP that you made yours with.
 
 **Deluxe with custom characters** (`RB3DX-Xbox-CustomCharacters.zip`) installs in the same way, in place of `RB3DX-Xbox.zip`. The one of r1805 has the same game program, so the same `rb3nx2.nro` works with both. Put only one of the two ZIPs on the card. To change over later, put the other ZIP and the disc image on the card and choose **Install game** again: it only copies what is different. Deluxe calls these characters experimental, and they have not been tried in RB3Nx2 yet. Before you go back to the normal ZIP, take them off your band, or the game may crash.
 
-Your scores and bands are in the `saves` folder next to `rb3nx2.nro`. Copy it before you wipe a card.
+Your scores and bands are in `/rb3-game/saves`. Copy it before you wipe a card.
+
+**Did you have a version before 0.28.0?** It kept everything in `switch/rb3nx2`. Put the new `rb3nx2.nro` straight into `switch` and start it: it moves your game, scores and settings to `/rb3-game` by itself, in a moment. Then delete what is left of the old folder. If you prefer everything in one folder, put the new program over the old one, and it all stays where it is.
 
 ### Step 5. Play
 
@@ -134,7 +137,7 @@ Your scores and bands are in the `saves` folder next to `rb3nx2.nro`. Copy it be
 
 That's it. Have fun!
 
-**A new version came out?** To hear about it, choose **Watch**, **Custom**, **Releases** at the top of this page. Then do steps 2 and 3 again, then replace only `rb3nx2.nro` on the SD card. Your `game` and `saves` folders can stay.
+**A new version came out?** To hear about it, choose **Watch**, **Custom**, **Releases** at the top of this page. Then do steps 2 and 3 again, then replace only `rb3nx2.nro` on the SD card. `/rb3-game` can stay.
 
 ## How to play
 
@@ -169,7 +172,7 @@ The game can flash strongly. Stop if you are sensitive to that.
 | **Install game** says that the ZIP is another version of Deluxe | Use the ZIP that you made your `rb3nx2.nro` with, or do steps 2 and 3 again with the new one |
 | The sound comes out of the guitar's receiver | On the console, open System Settings, Audio, **Audio Output Source** and choose the speakers or the TV |
 
-Still stuck? [Open an issue](../../issues) and add the end of `nx2-startup.log`, which is next to `rb3nx2.nro` on your SD card. Please never attach game files.
+Still stuck? [Open an issue](../../issues) and add the end of `nx2-startup.log`, which is in `/rb3-game` on your SD card. Please never attach game files.
 
 ## Questions
 

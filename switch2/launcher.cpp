@@ -152,7 +152,7 @@ string gigabytes(uint64_t bytes){
     std::snprintf(text,sizeof text,"%.1f",double(bytes)/1e9);
     return text;
 }
-constexpr const char* version="0.27.0";
+constexpr const char* version="0.28.0";
 constexpr int maxRows=7;
 constexpr int settingsCount=7;
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};
@@ -546,7 +546,7 @@ void Launcher::install(const Canvas& c,double now){
         c.text(72,444,20,"Both files stay as they are. When the install is done you can delete them.",muted,false,1136);
         if(data.ok)c.text(72,478,20,"The game is already installed. Installing again only copies what is missing or new.",muted,false,1136);
     }else{
-        c.text(72,410,22,"Copy both files into this folder, next to the program:",white);
+        c.text(72,410,22,"Copy both files into this folder on the SD card:",white);
         c.text(72,444,22,pathText(base),white,true,1136);
         c.text(72,478,20,"The disc image is larger than 4 GB, so the SD card has to be formatted as exFAT.",muted,false,1136);
     }
