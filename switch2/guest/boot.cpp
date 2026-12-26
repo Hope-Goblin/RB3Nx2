@@ -265,6 +265,11 @@ struct Startup {
             startupLog.note(parallel?"Audio, movie and archive workers run beside the title":
                                      "Every worker takes turns with the title by serial-workers.flag");
         }
+        {
+            std::error_code flagError;
+            songPreviews=!std::filesystem::exists(startupLog.path.parent_path()/"no-previews.flag",flagError);
+            startupLog.note(songPreviews?"Song previews play in the library":"Song previews are off by no-previews.flag");
+        }
         require(workers=BindWorkers(arena),"Worker scheduler unavailable");
         require(video=BindVideo(arena),"Display binding failed");
         auto* thread=arena.Translate(threadObject,0xab0);

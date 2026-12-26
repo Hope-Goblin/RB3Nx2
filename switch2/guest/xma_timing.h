@@ -21,14 +21,13 @@ struct Plan {
     B* ring{};
     Tail tail{};
     bool active{};
+    bool lost{}; // the title had already freed a buffer
 };
 inline B* span(guestmem::Arena& arena,U start,U len,U reserved,U reservedBytes){
     if(!start || !len || start>=guestmem::kPhysicalBytes || len>guestmem::kPhysicalBytes-start ||
        (start<reserved+reservedBytes && start+len>reserved))
         throw std::runtime_error("Invalid XMA physical range");
-    auto* p=arena.TranslatePhysical(start,len);
-    if(!p)throw std::runtime_error("Unmapped XMA buffer");
-    return p;
+    return arena.TranslatePhysical(start,len);
 }
 inline U firstBit(const B* src){
     return 32+(((src[0]&3u)<<13)|(U(src[1])<<5)|(src[2]>>3));
@@ -43,11 +42,20 @@ inline Plan prepare(guestmem::Arena& arena,const std::array<U,10>& d,Tail tail,
     const U capacity=(p.flags>>22)&31,rd=d[9]&31,wr=p.flags>>27;
     if(capacity<2 || rd>=capacity || wr>=capacity || (d[7]&1) || (d[2]&~offsetMask))
         throw std::runtime_error("Invalid XMA ring or error status");
+    // Leaving a song can free a sound's buffers just before its last kick. The
+    // console's decoder reads whatever is left there. Nothing is heard here, so
+    // end the stream and let the title release the context.
     p.ring=span(arena,d[7],capacity*256,reserved,reservedBytes);
+    if(!p.ring){
+        p.active=p.lost=true;
+        p.flags&=~0x300000u;p.config&=0x7fffffffu;p.tail={};
+        return p;
+    }
     std::array<B*,2> inputs{};
     for(U i=0;i<2;++i)if(p.flags&(0x100000u<<i)){
         const U n=(d[i]&4095)*2048,addr=d[5+i];
         inputs[i]=span(arena,addr,n,reserved,reservedBytes);
+        if(!inputs[i]){p.lost=true;p.flags&=~(0x100000u<<i);continue;}
         if(addr<d[7]+capacity*256 && addr+n>d[7])throw std::runtime_error("Overlapping XMA buffers");
     }
     p.active=true;

@@ -3,6 +3,7 @@
 #include "guest/menu_backdrop.h"
 #include "guest/menu_load.h"
 #include "guest/load_audio.h"
+#include "guest/load_pace.h"
 #include "guest/progress.h"
 #include "guestmem/exports.h"
 #include <rex/ppc/context.h>
@@ -10,6 +11,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 using namespace band3::nx2;
 using U=uint32_t;
@@ -87,7 +89,33 @@ REX_EXTERN(__imp__LoadMgr__Poll){
     if(overrideLimit)setLimit(3);
     if(fail)throw 1;
 }
+// The loader's share of a frame, with a made-up clock.
+static void paceTest(){
+    using T=LoadPace::Clock::time_point;
+    using std::chrono::microseconds;
+    T now{std::chrono::hours(1)};
+    LoadPace p;
+    auto step=[&](int us){now+=microseconds(us);return p.smooth(now);};
+    assert(p.smooth(now) && p.slice==7);
+    // On time: grows a little, never past its limit.
+    for(int i=0;i<60;++i)assert(step(16667));
+    assert(p.slice==8);
+    // A light and a heavy picture in turn still average one refresh each.
+    for(int i=0;i<20;++i)assert(step(i&1?10000:23300));
+    assert(p.slice==8);
+    // A long load ends up with the large slice, a new menu change starts over.
+    for(int i=0;i<20;++i)step(16667);
+    assert(!step(16667));
+    assert(step(400000) && p.slice==7);
+    // Late pictures: smaller slices first, then only speed matters.
+    unsigned smooth=0;
+    while(step(33333)){assert(p.slice>=LoadPace::least);assert(++smooth<20);}
+    assert(p.slice==LoadPace::least && smooth>=6);
+    assert(!step(16667) && step(400000) && p.slice==7);
+    std::puts("PASS loader pace, growth, back-off, long loads and restart");
+}
 int main(){
+    paceTest();
     assert(arena.Reserve() && arena.Commit(ui,64) && arena.Commit(mgr,64));
     put(ui+16,1);
     put(mgr+24,0x44003000);
@@ -116,17 +144,19 @@ int main(){
     // sample. Eligibility always follows the live UI, even between swaps.
     menuTiming.menu=MenuLoad::none;
     for(auto label:{"main_hub_screen","dx_welcome_screen","song_select_enter_screen","song_select_screen"}){
-        target(label);check(24);
+        target(label);check(7);
         assert(IsLoadingMenu(PendingMenu(arena)) && menuTiming.menu==MenuLoad::none);
     }
     menuTiming.menu=MenuLoad::songs;
     for(auto label:{"song_select_screen_extra","game_screen","first_time_calibration",""}){
         target(label);check(10);
     }
+    target("part_difficulty_screen");check(7);
+    assert(!IsLoadingMenu(PendingMenu(arena)));
     target("main_hub_screen");
     for(U p:{0u,screen+1,0xfffffff0u}){put(ui+0x30,p);check(10);}
     put(ui+0x30,screen);put(screen+0x18,0xfffffff0u);check(10);
-    put(screen+0x18,name);check(24);
+    put(screen+0x18,name);check(7);
     std::puts("PASS first loader poll, stale display state and corrupt destination fallback");
     fastMenus=false;check(10);fastMenus=true;
     put(ui+16,2);check(10);put(ui+16,1);
@@ -137,12 +167,12 @@ int main(){
     check(0,0);check(6,6);check(30,30);
     static unsigned audio=0;
     mixerPoll=[](){assert(limit()==10);++audio;};
-    check(24);assert(audio==2);
+    check(7);assert(audio==2);
     fastMenus=false;check(10);assert(audio==2);fastMenus=true;
-    nativeRasterThread=true;check(24);assert(audio==2);nativeRasterThread=false;
-    fail=true;check(24);fail=false;
+    nativeRasterThread=true;check(7);assert(audio==2);nativeRasterThread=false;
+    fail=true;check(7);fail=false;
     assert(audio==3 && limit()==10);
-    pollInsideSlice=true;check(24);pollInsideSlice=false;
+    pollInsideSlice=true;check(7);pollInsideSlice=false;
     assert(audio==5 && jobs==1); // only the two boundaries around Poll
     static PPCContext front{};
     mixerPoll=[](){
@@ -182,7 +212,18 @@ int main(){
     mixerPoll=nullptr;
     syncJob(0);
     std::puts("PASS synchronous loader post-call audio, exact caller, nested jobs, unwinding and registers");
-    overrideLimit=true;check(24);
+    overrideLimit=true;check(7);
+    overrideLimit=false;setLimit(10);
+    // Loading that goes on gets the large slice. The difficulty screen, which
+    // has no loading indicator, goes back to the title's own setting.
+    const auto end=LoadPace::Clock::now()+std::chrono::milliseconds(1600);
+    while(LoadPace::Clock::now()<end){
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        LoadMgr__Poll(c,arena.Base());
+    }
+    check(24);
+    target("part_difficulty_screen");check(10);
+    target("main_hub_screen");check(24);
     std::puts("PASS menu slice, one original call, mode, transition, queue, budget and restoration");
     assert(arena.Commit(splash,256));
     put(splash+148,5);put(splash+80,0x40002000);put(splash+92,0x01000000);

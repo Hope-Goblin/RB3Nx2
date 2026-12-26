@@ -22,13 +22,23 @@ inline constexpr uint32_t menuManagerAddress=0x82dfd2b0;
 // before the first swap of a transition or after the target has changed.
 // Keep the display's arena and the guest hook's service mappings separate.
 template<class Translate>
-inline MenuLoad LoadingDestination(const uint8_t* manager,Translate translate){
-    if(!manager || MenuWord(manager+0x10)!=1)return MenuLoad::none;
+inline const uint8_t* GotoTarget(const uint8_t* manager,Translate translate){
+    if(!manager || MenuWord(manager+0x10)!=1)return nullptr;
     const auto target=MenuWord(manager+0x30);
-    if(!target || (target&3))return MenuLoad::none;
+    if(!target || (target&3))return nullptr;
     const auto* screen=translate(target,0x34);
     const auto name=screen?MenuWord(screen+0x18):0;
-    const auto* text=name?translate(name,32):nullptr;
+    return name?translate(name,32):nullptr;
+}
+template<class Translate,size_t N>
+inline bool GoingTo(const uint8_t* manager,Translate translate,const char (&label)[N]){
+    static_assert(N<=32);
+    const auto* text=GotoTarget(manager,translate);
+    return text && !std::memcmp(text,label,N);
+}
+template<class Translate>
+inline MenuLoad LoadingDestination(const uint8_t* manager,Translate translate){
+    const auto* text=GotoTarget(manager,translate);
     if(!text)return MenuLoad::none;
     auto is=[&]<size_t N>(const char (&label)[N]){
         static_assert(N<=32);

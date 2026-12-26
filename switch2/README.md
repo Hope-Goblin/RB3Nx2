@@ -22,7 +22,6 @@ See [the changelog](docs/CHANGELOG.md) for each version and [the technical notes
 ### Known limits
 
 * No online play, store, friends or leaderboards. Text entry accepts the suggested name.
-* Song previews in the library are silent.
 * The band logo editor shows a black area. Fur shows its first layer only.
 * Some screens hitch for a moment when they open.
 * Your own `song.ini` and `.sng` songs do not load yet.

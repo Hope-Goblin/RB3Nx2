@@ -132,6 +132,16 @@ int main(){
     write(p,read(p)|0x1000);write(p+12,32);write(p+16,32);
     store(0x1940,1);
     assert(!(read(p)&0x3ff000) && (read(p)>>27)==3);
+    // A freed input ends that buffer, a freed ring ends the stream.
+    packet(p,false);write(p+20,input+0x100000);
+    store(0x1940,1);
+    assert(!(read(p)&0x300000) && (read(p)>>27)==4 && audio[0]==0x5a && !(read(p+4)>>31));
+    packet(p,false);write(p+24,input+0x100000);write(p,read(p)|0x200000);write(p+4,read(p+4)|1);
+    store(0x1940,1);
+    assert(!(read(p)&0x300000) && (read(p)>>27)==2 && audio[0]==0);
+    packet(p,false);write(p+28,input+0x100000);
+    store(0x1940,1);
+    assert(!(read(p)&0x300000) && !(read(p+4)>>31) && audio[0]==0x5a);
     // A clear must discard a partially consumed stereo tail.
     packet(p,true);store(0x1940,1);store(0x1a80,1);
     write(p+4,read(p+4)|0x80000000);
