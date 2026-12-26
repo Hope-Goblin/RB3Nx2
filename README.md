@@ -3,7 +3,7 @@
 <p align="center"><b>Rock Band 3, running natively on your Nintendo Switch 2.</b><br>Unofficial homebrew. Bring your own game.</p>
 
 > [!TIP]
-> **The newest version:** download **`-make-your-game.zip`** from [the latest release](https://github.com/Hope-Goblin/RB3Nx2/releases/latest). It makes the program on your PC from your own disc image. Its `START HERE.txt` has the steps.
+> **The newest version:** make the program on your PC from your own disc image. Choose **Code → Download ZIP** at the top of this page, extract it and open `START HERE.txt`.
 > **Nothing to compile:** [version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0) has an **`-SD.zip`** with the playable Switch 2 program. The steps below are for that one.
 
 1. Extract the SD ZIP to the root of your exFAT card. Merge the `switch` folders if prompted.
