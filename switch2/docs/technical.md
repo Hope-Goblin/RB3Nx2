@@ -125,7 +125,7 @@ A frame can take longer to draw than the eight 256-sample blocks normally queued
 
 ## Music Library
 
-Before 0.10.0 the port stopped while automatically opening the highlighted track for an audio sample, so that request was turned off. The services it needs came later, for the songs themselves, and the title now plays its own previews again. The build checks the TU5 call site before linking. An empty file `no-previews.flag` beside `rb3nx2.nro` turns them off.
+Before 0.10.0 the port stopped while automatically opening the highlighted track for an audio sample, so that request was turned off. The services it needs came later, for the songs themselves, and the title now plays its own previews again. The build checks the TU5 call site before linking. An empty file `no-previews.flag` in `/rb3-game` turns them off.
 
 The log marks entry into `song_select_screen`, the preview requests with sparse counts as you scroll. Look for `part_difficulty_screen` when you open a track and `preloading_screen` after confirming difficulty. The title sets its Xbox background download mode as it leaves the library. The offline service accepts the two modes used by this build without scheduling a network operation. The game logs 'Entering game_screen' as it opens the stage. A successful transition alone does not indicate that the music clock is advancing.
 

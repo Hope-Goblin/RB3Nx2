@@ -129,7 +129,7 @@ Turn on **Settings**, **Microphone** in the launcher, sing to check the meter an
 | `nx2.toml` | The launcher's settings |
 | `nx2-startup.log` | One section per start. Attach the last one to a report, after a look at what it contains |
 
-An empty file with one of these names changes the next start: `cpu-only.flag` (no Vulkan), `no-usb-guitar.flag`, `no-saves.flag`, `serial-workers.flag` (audio on the game's core, as before 0.24.0), `native-track.flag` (no extra highway pictures) and `unlit.flag`.
+An empty file with one of these names changes the next start: `cpu-only.flag` (no Vulkan), `no-usb-guitar.flag`, `no-saves.flag`, `no-previews.flag` (silent library), `serial-workers.flag` (audio on the game's core, as before 0.24.0), `native-track.flag` (no extra highway pictures) and `unlit.flag`.
 
 ## Tests
 

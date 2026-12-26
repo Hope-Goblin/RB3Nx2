@@ -6,7 +6,7 @@ Newest first. Rates were measured on the console unless the text says otherwise.
 
 **Delete the install files afterwards.** When **Install game** is done, the launcher offers to delete the disc image and the Deluxe ZIP that it just used, or only the disc image, and shows how much space that frees. It asks once more first, and **B** keeps them. Other files are never touched. It has not run on a console yet.
 
-**Song previews.** The highlighted song plays in the Music Library, as on the Xbox 360. Previews were turned off in 0.10.0 because the port stopped when one started. Everything they need has been there since songs became playable. On a PC they play in real time, keep up with fast scrolling, and a song started from the library runs normally afterwards. They have not run on a console yet. An empty file `no-previews.flag` beside `rb3nx2.nro` turns them off.
+**Song previews.** The highlighted song plays in the Music Library, as on the Xbox 360. Previews were turned off in 0.10.0 because the port stopped when one started. Everything they need has been there since songs became playable. On a PC they play in real time, keep up with fast scrolling, and a song started from the library runs normally afterwards. They have not run on a console yet. An empty file `no-previews.flag` in `/rb3-game` turns them off.
 
 **Smoother menu changes.** During a menu change the loader took up to 24 ms of every frame, although a frame at 60 FPS only has 16.7 ms. It now takes what fits beside the picture and gets the large share only when a load goes on for longer than 1.5 seconds. On a PC, the time lost to long frames over the same tour of eight menu changes fell by about half, and the menus open about as fast. The console still has to confirm it.
 
