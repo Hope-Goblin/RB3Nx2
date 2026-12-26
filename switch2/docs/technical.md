@@ -60,7 +60,7 @@ The TU5 archive loader can decode part of a compressed block in native code. Thi
 
 The warning plays on a worker while the title initializes its systems and loads assets. Fast mode requests an interruptible wait of 80 ms after each of the first 32 eligible draws. While the warning remains visible, the spinner can then wait up to 240 ms between updates. The game can wake that event immediately and decides when to close the warning. Animated mode retains the original timing. Movie conversion has a fast path for neutral chroma. Sequential reads on the same archive preserve stream buffering.
 
-In Fast mode, the TU5 loader can spend up to 24 ms per poll between jobs instead of the usual 10 ms while a recognized menu transition is active and work remains. An individual job can overrun the limit. The hook restores the configured time slice when the call ends. The title still owns the queue and all readiness checks. During synchronous loading, a separate mixer checkpoint runs only after the outer job returns and the title has restored its heap. It leaves nested work and gameplay alone. A different checkpoint runs after every 128 completed object visits in the verified TU5 script loop while in a song. This keeps the ordinary mixer service available during long end-of-song scripts. It never changes the object order or advances the whole game scheduler. While input focus is unavailable, the renderer can hold a completed overlay for up to two more pairs within 160 ms. The indicator and controller polling continue every swap.
+In Fast mode, the TU5 loader gets about 7 ms per poll between jobs instead of the usual 10 ms while a recognized menu transition is active and work remains, so that the loading fits beside the picture in one 60 Hz refresh. The share follows the time between polls, from 4 to 8 ms. After 1.5 seconds, or if the pictures come late anyway, it gets up to 24 ms, because then only the total time matters. An individual job can overrun the limit. The hook restores the configured time slice when the call ends. The title still owns the queue and all readiness checks. During synchronous loading, a separate mixer checkpoint runs only after the outer job returns and the title has restored its heap. It leaves nested work and gameplay alone. A different checkpoint runs after every 128 completed object visits in the verified TU5 script loop while in a song. This keeps the ordinary mixer service available during long end-of-song scripts. It never changes the object order or advances the whole game scheduler. While input focus is unavailable, the renderer can hold a completed overlay for up to two more pairs within 160 ms. The indicator and controller polling continue every swap.
 
 ## What comes from the Xbox 360 version
 
@@ -70,7 +70,7 @@ The private build uses the owner's Xbox 360 Deluxe TU5 executable. ReXGlue trans
 
 In the translated TU5 UIManager::Poll at 0x82803F00 a screen change waits for the destination to load, the current screen to finish exiting and the manager to stop blocking the transition. UIScreen::CheckIsLoaded visits the required panels. The new diagnostics read these states without calling the loader or completing any transition. Opening the hub still requires the title to accept Continue.
 
-Compatibility changes include slopband3's fix for an overlapping dialog push and pop, offline services and silent automatic previews. Graphics, audio and scheduling still differ from the console. These tests use the translated Deluxe executable. No physical Xbox 360 capture was used.
+Compatibility changes include slopband3's fix for an overlapping dialog push and pop, and offline services. Graphics, audio and scheduling still differ from the console. These tests use the translated Deluxe executable. No physical Xbox 360 capture was used.
 
 ### Reducing CPU work
 
@@ -125,9 +125,9 @@ A frame can take longer to draw than the eight 256-sample blocks normally queued
 
 ## Music Library
 
-Before 0.10.0 the port stopped while automatically opening the highlighted track for an audio sample. This build disables that optional request in the library. Navigation, sorting, metadata, covers and the separate preview cancellation path still belong to the title. The build checks the TU5 call site before linking. Automatic previews are silent. No protected audio is decoded by this change.
+Before 0.10.0 the port stopped while automatically opening the highlighted track for an audio sample, so that request was turned off. The services it needs came later, for the songs themselves, and the title now plays its own previews again. The build checks the TU5 call site before linking. An empty file `no-previews.flag` in `/rb3-game` turns them off.
 
-The log marks entry into `song_select_screen`, the first automatic preview request and sparse counts as you scroll. Look for `part_difficulty_screen` when you open a track and `preloading_screen` after confirming difficulty. The title sets its Xbox background download mode as it leaves the library. The offline service accepts the two modes used by this build without scheduling a network operation. The game logs 'Entering game_screen' as it opens the stage. A successful transition alone does not indicate that the music clock is advancing.
+The log marks entry into `song_select_screen`, the preview requests with sparse counts as you scroll. Look for `part_difficulty_screen` when you open a track and `preloading_screen` after confirming difficulty. The title sets its Xbox background download mode as it leaves the library. The offline service accepts the two modes used by this build without scheduling a network operation. The game logs 'Entering game_screen' as it opens the stage. A successful transition alone does not indicate that the music clock is advancing.
 
 ## Rendering and input
 

@@ -47,6 +47,8 @@ inline Backdrop activeBackdrop=Backdrop::off;
 inline unsigned backdropSerial=0;
 inline bool awaitingRestart=false;
 inline bool fastMenus=true;
+// The highlighted song plays in the library, as on the Xbox.
+inline bool songPreviews=true;
 // Read by the guest input owner, never by the HID capture thread.
 inline bool tapStrum=true, inSong=false, songPaused=false;
 inline bool StageChords(){return inSong && !songPaused;}

@@ -1,4 +1,4 @@
-# RB3Nx2 0.28.0
+# RB3Nx2 0.29.0
 
 The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 
@@ -22,7 +22,6 @@ See [the changelog](docs/CHANGELOG.md) for each version and [the technical notes
 ### Known limits
 
 * No online play, store, friends or leaderboards. Text entry accepts the suggested name.
-* Song previews in the library are silent.
 * The band logo editor shows a black area. Fur shows its first layer only.
 * Some screens hitch for a moment when they open.
 * Your own `song.ini` and `.sng` songs do not load yet.
@@ -77,7 +76,7 @@ Copy the two folders in `build/local` to the root of the SD card: the program is
 
 Versions before 0.28.0 lived in `sdmc:/switch/rb3nx2`. The first start of `sdmc:/switch/rb3nx2.nro` moves the `game`, `saves` and `songs` folders and `nx2.toml` from there to `sdmc:/rb3-game`, if that has no game and no saves yet. It renames them, so it takes no time. A program in a folder of its own, under any name, still keeps everything beside itself ([home.h](home.h)).
 
-The console can also make the `game` folder itself. Put your disc image (`.iso`) and `RB3DX-Xbox.zip` into `sdmc:/rb3-game`, start RB3Nx2 and choose **Install game**. It checks both files first, among them that the program in the ZIP is the exact one that your NRO was made from. Then it copies the archives from the disc and unpacks Deluxe with its checksums. **B** stops, and the next install continues there. The program is written last, so a half install never starts. The card has to be exFAT and needs about 15 GB free until you delete the two files. `RB3DX-Xbox-CustomCharacters.zip` of r1805 has the same program and works in place of `RB3DX-Xbox.zip`. Keep one ZIP in the folder: with several, the first in the alphabet that fits is used.
+The console can also make the `game` folder itself. Put your disc image (`.iso`) and `RB3DX-Xbox.zip` into `sdmc:/rb3-game`, start RB3Nx2 and choose **Install game**. It checks both files first, among them that the program in the ZIP is the exact one that your NRO was made from. Then it copies the archives from the disc and unpacks Deluxe with its checksums. **B** stops, and the next install continues there. The program is written last, so a half install never starts. When it is done, **X** offers to delete the disc image and the ZIP, or only the disc image, and asks once more before it does. The card has to be exFAT and needs about 15 GB free until you delete the two files. `RB3DX-Xbox-CustomCharacters.zip` of r1805 has the same program and works in place of `RB3DX-Xbox.zip`. Keep one ZIP in the folder: with several, the first in the alphabet that fits is used.
 
 1. Start **RB3Nx2**. In **Settings**, choose the instrument of each player and press **+** to save.
 2. Choose **Play**. The first start creates the song cache and takes longer.
@@ -130,7 +129,7 @@ Turn on **Settings**, **Microphone** in the launcher, sing to check the meter an
 | `nx2.toml` | The launcher's settings |
 | `nx2-startup.log` | One section per start. Attach the last one to a report, after a look at what it contains |
 
-An empty file with one of these names changes the next start: `cpu-only.flag` (no Vulkan), `no-usb-guitar.flag`, `no-saves.flag`, `serial-workers.flag` (audio on the game's core, as before 0.24.0), `native-track.flag` (no extra highway pictures) and `unlit.flag`.
+An empty file with one of these names changes the next start: `cpu-only.flag` (no Vulkan), `no-usb-guitar.flag`, `no-saves.flag`, `no-previews.flag` (silent library), `serial-workers.flag` (audio on the game's core, as before 0.24.0), `native-track.flag` (no extra highway pictures) and `unlit.flag`.
 
 ## Tests
 

@@ -37,7 +37,7 @@ struct State {
     std::array<bool,count> allocated{};
     std::array<bool,count> locked{};
     std::array<xmatime::Tail,count> pending{};
-    bool loggedMute=false;
+    bool loggedMute=false,loggedLost=false;
     std::array<U,0x100> regs{};
 } device;
 
@@ -110,6 +110,10 @@ void mmioWrite(void*,void* context,U address,U raw){
             if(!device.loggedMute){
                 device.loggedMute=true;
                 startupLog.note("XMA compressed streams muted. Following mixer timing with silent blocks");
+            }
+            if(plan.lost && !device.loggedLost){
+                device.loggedLost=true;
+                startupLog.note("Ended an XMA stream whose buffer was already freed");
             }
             for(U blocks=plan.mask;blocks;blocks&=blocks-1)
                 std::memset(plan.ring+256*std::countr_zero(blocks),0,256);

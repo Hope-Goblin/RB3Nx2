@@ -3,8 +3,8 @@
 <p align="center"><b>Rock Band 3, running natively on your Nintendo Switch 2.</b><br>Unofficial homebrew. Bring your own game.</p>
 
 > [!TIP]
-> **[Download the latest release](https://github.com/Hope-Goblin/RB3Nx2/releases/latest)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-SD.zip`**. **No compilation required.** The ZIP includes the playable Switch 2 program.
+> **The newest version:** make the program on your PC from your own disc image. Choose **Code → Download ZIP** at the top of this page, extract it and open `START HERE.txt`.
+> **Nothing to compile:** [version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0) has an **`-SD.zip`** with the playable Switch 2 program. The steps below are for that one.
 
 1. Extract the SD ZIP to the root of your exFAT card. Merge the `switch` folders if prompted.
 2. Put your own **Xbox 360 Rock Band 3 ISO** and **one** matching [Deluxe ZIP](https://rb3dx.milohax.org/downloads/) in `/rb3-game/`. Keep the Deluxe ZIP compressed. This release was tested with **r1805**.
@@ -58,7 +58,7 @@ Songs you bought as downloads have not been tested. Your own songs in `song.ini`
 
 * A Nintendo Switch 2 running homebrew with kaiHEN and full application memory. The game reserves 2.75 GiB.
 * An **exFAT SD card** with about **15 GB free during installation**. The ISO is larger than 4 GB.
-* The [latest SD ZIP](https://github.com/Hope-Goblin/RB3Nx2/releases/latest). For version 0.28.0, select **`RB3Nx2-0.28.0-SD.zip`**.
+* The SD ZIP of [version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0), **`RB3Nx2-0.28.0-SD.zip`**, or the program you [made yourself](#optional-source-build).
 
 ## Tutorial
 
@@ -91,8 +91,11 @@ Both r1805 packages use the same program. Keep only one Deluxe ZIP on the card.
 
 1. Hold **R** while starting an installed game to open the Homebrew Menu with full application memory.
 2. Open **RB3Nx2**, select **Install game** and press **A**. Wait for installation to finish.
-3. You can then remove the ISO and Deluxe ZIP from the SD card. Keep `/rb3-game/game/` and `/rb3-game/saves/`.
+3. You can then remove the ISO and Deluxe ZIP from the SD card. Versions after 0.28.0 offer to delete them
+   for you when the installation finishes, and only do so if you confirm. Keep `/rb3-game/game/` and `/rb3-game/saves/`.
    Save a copy of your original ISO and matching Deluxe ZIP elsewhere in case you reinstall later.
+
+To do this part on a PC instead, see [Unpack the game yourself](#unpack-the-game-yourself).
 
 <a id="step-5-play"></a>
 
@@ -100,6 +103,43 @@ Both r1805 packages use the same program. Keep only one Deluxe ZIP on the card.
 
 Choose **Settings**, set each player's instrument and press **+** to save. Choose **Play**.
 The first launch takes longer while the game lists your songs. When you see the city, press **+** to join.
+
+## Unpack the game yourself
+
+**Install game** unpacks the ISO on the console. If you prefer, do it on a PC and copy only the finished game.
+The ISO and the Deluxe ZIP then never go on the SD card, so about 7 GB of free space is enough.
+You still need `/switch/rb3nx2.nro` from the SD ZIP, and a Deluxe version that matches it (r1805 for 0.28.0).
+
+**With the included script.** Install [Python 3.10 or newer](https://www.python.org/downloads/), download this repository
+via **Code → Download ZIP** and extract it. No other tools are needed. In a terminal in the extracted folder, run
+
+```sh
+python switch2/tools/prepare_assets.py --iso "Rock Band 3.iso" --deluxe "RB3DX-Xbox.zip" --out game
+```
+
+with the paths of your own files. It checks both files, then makes a folder named `game`. Copy that folder to
+`/rb3-game/` on the card.
+
+**With an Xbox 360 ISO extractor**, such as [extract-xiso](https://github.com/XboxDev/extract-xiso):
+
+1. Extract the ISO on your PC.
+2. From its `gen` folder, copy `main_xbox.hdr` and **every** `main_xbox_*.ark` file to `/rb3-game/game/gen/`.
+   Leave the disc's own `default.xex` out. It is the older program, without Title Update 5.
+3. Extract the Deluxe ZIP into `/rb3-game/game/`. It adds `default.xex` and the two `gen/patch_xbox` files.
+
+Either way, the card should end up like this:
+
+```text
+/switch/rb3nx2.nro
+/rb3-game/game/default.xex              from Deluxe
+/rb3-game/game/gen/main_xbox.hdr        from the disc
+/rb3-game/game/gen/main_xbox_0.ark      from the disc, and all the other numbers
+/rb3-game/game/gen/patch_xbox.hdr       from Deluxe
+/rb3-game/game/gen/patch_xbox_0.ark     from Deluxe
+```
+
+Start RB3Nx2 and open **Game files** to check them, then choose **Play**. The script also writes `nx2-sizes.txt`,
+which lets the launcher notice a part that is missing or cut short. Without it, only the first parts are checked.
 
 ## Updating
 
@@ -140,7 +180,7 @@ The game can flash strongly. Stop if you are sensitive to that.
 
 | What you see | What to do |
 | --- | --- |
-| The menu opens but songs won't play | Use `/switch/rb3nx2.nro` from the latest SD ZIP. Older launcher-only downloads can test controllers but can't play songs. |
+| The menu opens but songs won't play | Use `/switch/rb3nx2.nro` from an SD ZIP or your own build. Older launcher-only downloads can test controllers but can't play songs. |
 | No supported Xbox game partition found | Check that the ISO is the full Xbox 360 disc image. The PS3 version also uses the `.iso` extension. |
 | Title ID does not match Rock Band 3 | Check for Xbox 360 Title ID `45410914`. |
 | Missing patch header or TU5 build stamp | Use the Xbox 360 version of Rock Band 3 Deluxe. |
@@ -153,7 +193,7 @@ Still stuck? [Open an issue](https://github.com/Hope-Goblin/RB3Nx2/issues) and i
 
 ## Questions
 
-**Can I install without compiling?** Yes. The [SD ZIP](https://github.com/Hope-Goblin/RB3Nx2/releases/latest)
+**Can I install without compiling?** Yes. The [SD ZIP of version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0)
 contains the playable `rb3nx2.nro`. Supply your Xbox 360 ISO and a compatible Deluxe ZIP. The console installs the game data.
 
 **Are the songs included?** You supply the game and song data from your own disc and the Deluxe package.
@@ -170,7 +210,7 @@ contains the playable `rb3nx2.nro`. Supply your Xbox 360 ISO and a compatible De
 <details>
 <summary>Build a personal copy from source on Windows or Linux</summary>
 
-Only follow these steps if you're building or changing the port. The SD release is already compiled.
+For versions after 0.28.0, or to change the port. On Windows, `MAKE MY GAME.bat` runs step 3 for you.
 
 1. Download the repository via **Code → Download ZIP** and extract to a short path such as `C:\RB3Nx2`.
    Allow about 15 GB free on a 64-bit PC.
@@ -185,9 +225,7 @@ Only follow these steps if you're building or changing the port. The SD release 
 The [developer guide](switch2/README.md#build) lists tool versions and commands for manual builds.
 Keep game-derived files out of source contributions.
 
-If you already have a compatible program and extracted disc files, you can also install the data by hand.
-Copy `gen/main_xbox*` from the disc to `/rb3-game/game/gen/` and extract the matching Deluxe package
-into `/rb3-game/game/`. The console installer takes an ISO and an unopened Deluxe ZIP instead.
+To prepare only the game data, see [Unpack the game yourself](#unpack-the-game-yourself).
 
 </details>
 

@@ -6,6 +6,7 @@
 #include "menu_backdrop.h"
 #include "menu_load.h"
 #include "load_audio.h"
+#include "load_pace.h"
 #include "progress.h"
 #include <bit>
 #include <cstdlib>
@@ -24,6 +25,7 @@ REX_EXTERN(UIManager__GotoScreenImpl);
 namespace {
 using U=uint32_t;
 using band3::nx2::guestmem::ServiceBytes;
+using band3::nx2::LoadPace;
 U previewCount=0;
 // TU5 mesh loaders issue separate two- and four-byte reads for each
 // component of a vertex. A resident, plain ChunkStream needs only the copy
@@ -118,12 +120,15 @@ std::string screenName(uint8_t* base,U obj){
 
 // TU5 SystemPoll calls LoadMgr::Poll once a frame. Poll copies the configured
 // time slice at +16 to its working limit at +20, checks it between jobs and
-// drains its own queue in order. Long render frames leave too little loader
-// time per second. Lend it a larger slice only during a known menu goto.
+// drains its own queue in order. During a known menu goto, lend it as much as
+// fits beside the picture, so the menus keep moving. A long load gets a larger
+// slice after that.
+LoadPace pace;
 struct MenuLoadSlice {
     static constexpr U manager=0x82e06e38, caller=0x825102e8;
     static constexpr U normal=std::bit_cast<U>(10.f), busy=std::bit_cast<U>(24.f);
     uint8_t* setting=nullptr;
+    U lent=busy;
     void store(U value)const{
         setting[0]=uint8_t(value>>24);setting[1]=uint8_t(value>>16);
         setting[2]=uint8_t(value>>8);setting[3]=uint8_t(value);
@@ -132,17 +137,26 @@ struct MenuLoadSlice {
         using namespace band3::nx2;
         if(!fastMenus || obj!=manager || lr!=caller)return;
         auto translate=[&](U addr,size_t n){return ServiceBytes(base,addr,n);};
-        if(!IsLoadingMenu(LoadingDestination(translate(menuManagerAddress,0x34),translate)))return;
+        const auto* ui=translate(menuManagerAddress,0x34);
+        const bool longLoad=IsLoadingMenu(LoadingDestination(ui,translate));
+        if(!longLoad && !GoingTo(ui,translate,"part_difficulty_screen"))return;
         auto* p=ServiceBytes(base,obj+16,12);
         if(!p || MenuWord(p)!=normal)return;
         const U front=MenuWord(p+8);
         if(!front || front==manager+24 || (front&3))return;
+#ifdef BAND3_NX2_FULL_HOST
+        static const bool legacy=std::getenv("NX2_TEST_BUSY_LOAD")!=nullptr;
+#else
+        constexpr bool legacy=false;
+#endif
+        if(!legacy && pace.smooth(LoadPace::Clock::now()))lent=std::bit_cast<U>(pace.slice);
+        else if(!longLoad)return;
         setting=p;
-        store(busy);
+        store(lent);
     }
     ~MenuLoadSlice(){
         // A loader callback may have changed its own configuration.
-        if(setting && band3::nx2::MenuWord(setting)==busy)store(normal);
+        if(setting && band3::nx2::MenuWord(setting)==lent)store(normal);
     }
 };
 }
@@ -253,18 +267,15 @@ REX_EXTERN(UIScreen__Enter){
 
 REX_EXTERN(SongPreview__Start){
     // TU5 MusicLibrary::CheckSongPreview submits the automatic audio
-    // request after committing its selection and timer. Leave that UI
-    // work, the separate clear request and actual gameplay audio alone.
+    // request after committing its selection and timer.
     constexpr U kLibraryAutoPreviewReturn=0x8253bda0;
     if(ctx.lr==kLibraryAutoPreviewReturn){
         // Sparse progress markers distinguish a responsive list from
         // a stalled transition without writing a log entry on each row.
-        if(++previewCount==1){
-            band3::nx2::startupLog.note("Music Library automatic audio previews are off");
-        }else if(previewCount && !(previewCount&(previewCount-1))){
-            band3::nx2::startupLog.note("Music Library silent preview requests "+std::to_string(previewCount));
-        }
-        return;
+        ++previewCount;
+        if(!(previewCount&(previewCount-1)))
+            band3::nx2::startupLog.note("Music Library preview requests "+std::to_string(previewCount));
+        if(!band3::nx2::songPreviews)return;
     }
     __imp__SongPreview__Start(ctx,base);
 }

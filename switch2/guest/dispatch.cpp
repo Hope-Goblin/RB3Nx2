@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "dispatch.h"
+#include "stop_trace.h"
 #include "module_layout.h" // derived from the local ReXGlue tables by build_guest.py
 #include <algorithm>
 #include <stdexcept>
@@ -38,5 +39,8 @@ PPCFunc* rex::runtime::ResolveIndirectFunction(uint32_t address) {
     if(match!=end && match->guest==address && match->host) return match->host;
     char message[88]{};
     std::snprintf(message,sizeof message,"Unregistered guest address 0x%08x",unsigned(address));
+    try{
+        startupLog.note("Call chain"+StopTrace(reinterpret_cast<std::uintptr_t>(&rex::runtime::ResolveIndirectFunction)));
+    }catch(...){}
     throw std::runtime_error(message);
 }

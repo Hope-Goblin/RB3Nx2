@@ -1,0 +1,26 @@
+ROCK BAND 3 FOR THE NINTENDO SWITCH 2 (RB3Nx2)
+
+This download has nothing of the game in it. You make the program on your PC, once, from your own Xbox 360 disc image.
+
+YOU NEED
+  A Switch 2 that runs homebrew through kaiHEN, and an exFAT SD card with about 7 GB free
+  A 64-bit Windows or Linux PC with about 15 GB free
+  Rock Band 3 for Xbox 360 as a full disc image (.iso, Title ID 45410914). The PS3 version does not work
+  Rock Band 3 Deluxe for Xbox 360, still zipped: https://rb3dx.milohax.org/downloads/
+    Tested with r1805. RB3DX-Xbox.zip or RB3DX-Xbox-CustomCharacters.zip, not both
+
+STEPS
+  1. Unpack this download to a short path, such as C:\RB3Nx2.
+  2. Install the tools:
+       Python 3.10 or newer, with "Add python.exe to PATH": https://www.python.org/downloads/
+       devkitPro, with Switch Development: https://github.com/devkitPro/installer/releases/latest
+       The Switch 2 tools. Run their install.sh: https://github.com/ouncebrew/ounce-devkit
+  3. Double-click  MAKE MY GAME.bat  and give it the .iso and the Deluxe ZIP when it asks. It takes a while. If it stops,
+     start it again: it goes on from there. On Linux: python3 switch2/make_game.py
+  4. Back up /rb3-game/saves on the card if you are updating.
+  5. Copy both folders in  build\my-game\sd-card , switch and rb3-game, to the root of the SD card. Merge them with the
+     ones there. Only updating? Then switch\rb3nx2.nro is enough.
+  6. Hold R while you start an installed game, choose RB3Nx2, then Play.
+
+Do not share what is in "build": it is made from your copy of the game.
+More: README.md

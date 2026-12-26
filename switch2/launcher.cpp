@@ -152,7 +152,12 @@ string gigabytes(uint64_t bytes){
     std::snprintf(text,sizeof text,"%.1f",double(bytes)/1e9);
     return text;
 }
-constexpr const char* version="0.28.0";
+uint64_t fileSize(const fs::path& path){
+    std::error_code ec;
+    const auto n=fs::is_regular_file(path,ec)?fs::file_size(path,ec):0;
+    return ec?0:uint64_t(n);
+}
+constexpr const char* version="0.29.0";
 constexpr int maxRows=7;
 constexpr int settingsCount=7;
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};
@@ -293,7 +298,7 @@ void Launcher::open(Page to){
     audio_service.Stop();message.clear();glide.Reset();active=to;
     if(to==Page::Songs){worker.Start(base/"songs");song=0;}
     if(to==Page::Preferences)option=0;
-    if(to==Page::Install){installed=false;sources=FindInstallFiles(base);}
+    if(to==Page::Install){installed=askDelete=false;discBytes=zipBytes=0;sources=FindInstallFiles(base);}
 }
 void Launcher::startInstall(){
     message.clear();
@@ -310,10 +315,30 @@ void Launcher::finishInstall(){
     startupLog.note(result->ok?"Install finished":result->stopped?"Install stopped":"Install failed. "+result->problem);
     Refresh();
     installed=result->ok && data.ok;
-    if(installed)return;
+    if(installed){
+        discBytes=fileSize(sources.iso);
+        zipBytes=fileSize(sources.zip);
+        return;
+    }
     sources=FindInstallFiles(base);
     message=result->stopped?"Stopped. Install again to continue where it was.":
             !result->ok?result->problem:"The files are copied, but the check failed. Game files shows why.";
+}
+// Only the two files that the finished install was made from, and only when asked.
+void Launcher::deleteSources(bool both){
+    uint64_t gone=0;
+    const auto drop=[&](const fs::path& file,uint64_t& bytes){
+        if(!bytes)return;
+        std::error_code ec,other;
+        fs::remove(file,ec);
+        const bool left=fs::exists(file,other) || other;
+        startupLog.note((left?"Not deleted, "+ec.message()+". ":string("Deleted on request. "))+pathText(file.filename()));
+        if(!left){gone+=bytes;bytes=0;}
+    };
+    drop(sources.iso,discBytes);
+    if(both)drop(sources.zip,zipBytes);
+    message=discBytes || (both && zipBytes)?"Not everything could be deleted. You can delete the rest on a PC.":
+            "Deleted. "+gigabytes(gone)+" GB are free again.";
 }
 bool Launcher::Handle(Action a,double now){
     if(pending)return true;
@@ -333,6 +358,13 @@ bool Launcher::Handle(Action a,double now){
     }
     if(active==Page::Install && installer.Running()){
         if(back && !stopping){stopping=true;installer.Stop();}
+        return true;
+    }
+    if(active==Page::Install && askDelete){
+        // With both files left, X takes only the large one.
+        const bool discOnly=a==Action::kSecondary && discBytes && zipBytes;
+        if(select || back || discOnly)askDelete=false;
+        if(select || discOnly)deleteSources(!discOnly);
         return true;
     }
     if(back){if(active==Page::Hub){row=int(menu.size())-1;}else open(Page::Hub);return true;}
@@ -358,7 +390,10 @@ bool Launcher::Handle(Action a,double now){
         }
     }else if(active==Page::Install){
         if(a==Action::kReset)open(Page::Files);
-        else if(select && installed)queueStart();
+        else if(installed){
+            if(select)queueStart();
+            else if(a==Action::kSecondary && (discBytes || zipBytes)){askDelete=true;message.clear();}
+        }
         else if(select && sources.ready())startInstall();
         else if(select || a==Action::kSecondary){open(Page::Install);message="Looked again";}
     }else if(active==Page::Songs){
@@ -517,12 +552,31 @@ void Launcher::install(const Canvas& c,double now){
         hints(c,{{"B","Stop"}});
         return;
     }
+    if(askDelete){
+        const bool both=discBytes && zipBytes;
+        c.text(72,250,30,both?"Delete the install files?":discBytes?"Delete the disc image?":"Delete the Deluxe ZIP?",white,true);
+        int y=300;
+        if(discBytes){c.text(72,y,22,pathText(sources.iso.filename())+", "+gigabytes(discBytes)+" GB",white,true,1136);y+=34;}
+        if(zipBytes){c.text(72,y,22,pathText(sources.zip.filename())+", "+gigabytes(zipBytes)+" GB",white,true,1136);y+=34;}
+        c.text(72,y+6,22,"This cannot be undone. The installed game and your saves stay.",white,false,1136);
+        c.text(72,y+40,20,"Keep copies somewhere else. Installing the game again needs both files.",muted,false,1136);
+        if(both)hints(c,{{"A","Delete both"},{"X","Only the disc image"},{"B","Keep both"}});
+        else hints(c,{{"A","Delete"},{"B","Keep"}});
+        return;
+    }
     if(installed){
+        const bool left=discBytes || zipBytes;
         c.text(72,250,30,"Rock Band 3 is installed",green,true);
-        c.text(72,300,22,"The disc image and the ZIP are no longer needed. You can delete both from the SD card.",white,false,1136);
+        c.text(72,300,22,!message.empty()?message:!left?string("The game no longer needs the disc image and the ZIP."):
+               "The game no longer needs the disc image and the ZIP. Delete them to free "+gigabytes(discBytes+zipBytes)+" GB?",
+               message.starts_with("Not")?coral:white,false,1136);
+        if(!message.empty() && !discBytes && zipBytes)
+            c.text(72,334,20,"The Deluxe ZIP is still there, "+gigabytes(zipBytes)+" GB.",muted,false,1136);
         const bool playable=module && image_ready;
-        if(!playable)c.text(72,340,22,module?image_status:"This is the launcher only. Playing needs the NRO built from your own game.",coral,false,1136);
-        if(playable)hints(c,{{"A","Play"},{"B","Back"}});
+        if(!playable)c.text(72,384,22,module?image_status:"This is the launcher only. Playing needs the NRO built from your own game.",coral,false,1136);
+        if(playable && left)hints(c,{{"A","Play"},{"X","Delete install files"},{"B","Back"}});
+        else if(playable)hints(c,{{"A","Play"},{"B","Back"}});
+        else if(left)hints(c,{{"X","Delete install files"},{"Y","Game files"},{"B","Back"}});
         else hints(c,{{"Y","Game files"},{"B","Back"}});
         return;
     }
@@ -543,7 +597,7 @@ void Launcher::install(const Canvas& c,double now){
     if(sources.ready()){
         c.text(72,410,22,"Ready. The finished game takes "+gigabytes(sources.bytes)+" GB"+
             (sources.free?", and the SD card has "+gigabytes(*sources.free)+" GB free.":"."),white,false,1136);
-        c.text(72,444,20,"Both files stay as they are. When the install is done you can delete them.",muted,false,1136);
+        c.text(72,444,20,"Both files stay as they are. When the install is done you can choose to delete them.",muted,false,1136);
         if(data.ok)c.text(72,478,20,"The game is already installed. Installing again only copies what is missing or new.",muted,false,1136);
     }else{
         c.text(72,410,22,"Copy both files into this folder on the SD card:",white);

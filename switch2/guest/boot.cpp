@@ -265,6 +265,11 @@ struct Startup {
             startupLog.note(parallel?"Audio, movie and archive workers run beside the title":
                                      "Every worker takes turns with the title by serial-workers.flag");
         }
+        {
+            std::error_code flagError;
+            songPreviews=!std::filesystem::exists(startupLog.path.parent_path()/"no-previews.flag",flagError);
+            startupLog.note(songPreviews?"Song previews play in the library":"Song previews are off by no-previews.flag");
+        }
         require(workers=BindWorkers(arena),"Worker scheduler unavailable");
         require(video=BindVideo(arena),"Display binding failed");
         auto* thread=arena.Translate(threadObject,0xab0);
@@ -333,7 +338,7 @@ std::string BootImage(const std::filesystem::path& file){
     std::ofstream(startupLog.path,std::ios::trunc).close();
 #endif
     progress.begin();
-    startupLog.note("RB3Nx2 0.28.0 startup");
+    startupLog.note("RB3Nx2 0.29.0 startup");
     Startup session;
     try{
         auto* entry=session.prepare(file);

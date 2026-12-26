@@ -2,6 +2,26 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## 0.29.0
+
+**The game could stop while menu sounds were playing.** On the console it stopped once, after five minutes of scrolling through the stand-in characters, with "Unregistered guest address". When a menu sound ends, one thread of the game destroys it, queues its filters for removal and then deletes its volume effect. The title thread empties the same queue whenever a sound is routed somewhere, and took the first filter from it before it took the audio lock. If that fell in between, it cleaned up a filter whose effect was already gone. The queue is now only touched under the lock, and an empty queue costs nothing. With the timing forced on a PC the old code stopped within seconds in the same place with the same message, and the new code ran the whole five-minute test. See [audio_teardown.cpp](../guest/audio_teardown.cpp).
+
+**A kit to make your own game.** `START HERE.txt` has the steps, and `MAKE MY GAME.bat` starts [make_game.py](../make_game.py) on Windows. The release holds this kit and no program, because the program is made from the game.
+
+**A call chain in the log.** When the game stops because of an address without code, the log now also has the program's own call chain. The ELF file of the same build turns it into names.
+
+**Delete the install files afterwards.** When **Install game** is done, the launcher offers to delete the disc image and the Deluxe ZIP that it just used, or only the disc image, and shows how much space that frees. It asks once more first, and **B** keeps them. Other files are never touched. It has not run on a console yet.
+
+**Song previews.** The highlighted song plays in the Music Library, as on the Xbox 360. Previews were turned off in 0.10.0 because the port stopped when one started. Everything they need has been there since songs became playable. On a PC they play in real time, keep up with fast scrolling, and a song started from the library runs normally afterwards. They have not run on a console yet. An empty file `no-previews.flag` in `/rb3-game` turns them off.
+
+**Smoother menu changes.** During a menu change the loader took up to 24 ms of every frame, although a frame at 60 FPS only has 16.7 ms. It now takes what fits beside the picture and gets the large share only when a load goes on for longer than 1.5 seconds. On a PC, the time lost to long frames over the same tour of eight menu changes fell by about half, and the menus open about as fast. The console still has to confirm it.
+
+**Leaving a song could stop the game.** Once in a PC test, the port stopped with "Unmapped XMA buffer" on the way from a song back to the library. The title had freed the buffer of a sound effect just before it touched the effect one last time. The console reads whatever is left there. The port, which plays these effects silently, now ends the effect and goes on, and notes it once in the log.
+
+**All shader variants are ready before the launcher opens.** The renderer has one pair of shaders and 40 combinations of blending and depth. 20 of them were compiled at startup and the others when a picture first asked for them. All 40 are compiled at startup now. In the 0.28.0 console log the first 20 took less than an eighth of a second. The short hitches when some screens open come back on every visit, so they are not shaders but the screen being loaded, see above.
+
+**Unpacking on a PC.** The front page explains how to make the `game` folder without **Install game**.
+
 ## 0.28.0
 
 **A folder of its own for the game.** The program is now `/switch/rb3nx2.nro`, and everything else is in `/rb3-game` at the root of the card: paste your disc image and the Deluxe ZIP there and choose **Install game**. An install of an older version moves there by itself at the first start: the folders are renamed, so it takes no time or space, and nothing that is already in `/rb3-game` is replaced. In a folder of its own the program keeps everything beside itself, as before. The rules are tested on a PC. They have not run on a console yet.

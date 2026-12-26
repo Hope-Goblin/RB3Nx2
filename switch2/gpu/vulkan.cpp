@@ -799,8 +799,9 @@ struct Renderer::Impl {
         std::memcpy(&sample,readback.mapped+(H/2*W+W/2)*4,4);
         if(sample!=tex->rgba[0])throw std::runtime_error("textured triangle readback mismatch");
         hud.data={};
-        for(uint32_t b:{1u,2u,3u,4u,6u}){
-            for(uint32_t z:{0u,1u,2u,3u})pipeline(b,z);
+        // Every state that a draw can ask for, so that none is compiled in play.
+        for(uint32_t b=0;b<8;++b){
+            for(uint32_t z=0;z<5;++z)pipeline(b,z);
             tick();
         }
         serial=drawCalls=waitUs=uploadCount=0;

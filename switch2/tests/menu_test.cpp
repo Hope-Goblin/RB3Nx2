@@ -213,13 +213,18 @@ int main(){
     c.lr=0x8253bda0;
     c.r4.u64=name;
     for(unsigned i=0;i<12;++i)SongPreview__Start(c,arena.Base());
-    assert(previews==0 && c.r3.u32==screen && c.r4.u32==name && c.lr==0x8253bda0);
+    assert(previews==12 && c.r3.u32==screen && c.r4.u32==name && c.lr==0x8253bda0);
+    songPreviews=false; // no-previews.flag
+    for(unsigned i=0;i<12;++i)SongPreview__Start(c,arena.Base());
+    assert(previews==12 && c.r3.u32==screen && c.r4.u32==name && c.lr==0x8253bda0);
+    previews=0;
     c.lr=0x8253ad54; // ClearSongPreview must still cancel a pending request.
     SongPreview__Start(c,arena.Base());
     assert(previews==1);
     c.lr=0x827a5b54; // Other preview clients keep the title implementation.
     SongPreview__Start(c,arena.Base());
     assert(previews==2);
+    songPreviews=true;
     std::puts("PASS library auto-preview policy, clear dispatch and independent requests");
     std::puts("PASS pending pop, menu load detection, refresh bounds and guest dispatch");
 }
