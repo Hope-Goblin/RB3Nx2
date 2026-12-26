@@ -4,7 +4,9 @@ Newest first. Rates were measured on the console unless the text says otherwise.
 
 ## Unreleased
 
-**Delete the disc image after the install.** When **Install game** is done, the launcher offers to delete the disc image that it just used and shows how much space that frees. It asks once more first, and **B** keeps the file. The Deluxe ZIP and other disc images are never touched. It has not run on a console yet.
+**Delete the install files afterwards.** When **Install game** is done, the launcher offers to delete the disc image and the Deluxe ZIP that it just used, or only the disc image, and shows how much space that frees. It asks once more first, and **B** keeps them. Other files are never touched. It has not run on a console yet.
+
+**All shader variants are ready before the launcher opens.** The renderer has one pair of shaders and 40 combinations of blending and depth. 20 of them were compiled at startup and the others when a picture first asked for them. All 40 are compiled at startup now. In the 0.28.0 console log the first 20 took less than an eighth of a second. The short hitches when some screens open come back on every visit, so most of them are not shaders but the screen being loaded.
 
 **Unpacking on a PC.** The front page explains how to make the `game` folder without **Install game**.
 

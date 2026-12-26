@@ -91,7 +91,7 @@ Both r1805 packages use the same program. Keep only one Deluxe ZIP on the card.
 
 1. Hold **R** while starting an installed game to open the Homebrew Menu with full application memory.
 2. Open **RB3Nx2**, select **Install game** and press **A**. Wait for installation to finish.
-3. You can then remove the ISO and Deluxe ZIP from the SD card. Versions after 0.28.0 offer to delete the ISO
+3. You can then remove the ISO and Deluxe ZIP from the SD card. Versions after 0.28.0 offer to delete them
    for you when the installation finishes, and only do so if you confirm. Keep `/rb3-game/game/` and `/rb3-game/saves/`.
    Save a copy of your original ISO and matching Deluxe ZIP elsewhere in case you reinstall later.
 

@@ -372,17 +372,35 @@ int main(int argc,char** argv){
         assert(!app.Installing() && app.FilesPresent() && fs::exists(iso));capture("install-done");
         key(Action::kSecondary);assert(fs::exists(iso));capture("install-delete");
         key(Action::kBack);assert(app.Current()==Page::Install && fs::exists(iso));
+        assert(fs::exists(deluxe));
         // What cannot be deleted stays on offer.
         key(Action::kSecondary);
         fs::remove(iso);writeTestFile(iso/"inside","x");
-        key(Action::kSelect);assert(fs::exists(iso));capture("install-delete-failed");
+        key(Action::kSecondary);assert(fs::exists(iso) && fs::exists(deluxe));capture("install-delete-failed");
         fs::remove_all(iso);writeTestFile(iso,image);
-        key(Action::kSecondary);key(Action::kSelect);
-        assert(!fs::exists(iso) && app.Current()==Page::Install && !app.Pending());capture("install-deleted");
+        // Only the disc image.
         key(Action::kSecondary);key(Action::kSecondary);
-        assert(app.Current()==Page::Install && fs::exists(other) && fs::exists(deluxe) && app.FilesPresent());
+        assert(!fs::exists(iso) && fs::exists(deluxe) && !app.Pending());capture("install-deleted-disc");
+        // Then the ZIP alone. X is no answer any more.
+        key(Action::kSecondary);capture("install-delete-zip");
+        key(Action::kSecondary);assert(fs::exists(deluxe));
+        key(Action::kSelect);assert(!fs::exists(deluxe) && !app.Pending());capture("install-deleted");
+        key(Action::kSecondary);key(Action::kSecondary);
+        assert(app.Current()==Page::Install && fs::exists(other) && app.FilesPresent());
+        // Both at once, after another install.
+        key(Action::kBack);fs::remove(other);writeTestFile(iso,image);writeTestFile(deluxe,zip);
+        key(Action::kSelect);assert(app.Current()==Page::Files);
+        key(Action::kReset);assert(app.Current()==Page::Install);
+        key(Action::kSelect);assert(app.Installing());
+        for(int n=0;n<4000 && app.Installing();++n){
+            app.Paint({px.data(),1280},now,false,60);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(!app.Installing() && fs::exists(iso) && fs::exists(deluxe));
+        key(Action::kSecondary);key(Action::kSelect);
+        assert(!fs::exists(iso) && !fs::exists(deluxe) && app.Current()==Page::Install && app.FilesPresent());
         key(Action::kBack);assert(app.Current()==Page::Hub);
-        std::cout<<"PASS install in the launcher, disc image deleted only after two presses\n";
+        std::cout<<"PASS install in the launcher, install files deleted only after two presses\n";
     }
     key(Action::kSelect);assert(app.Current()==Page::Files);key(Action::kBack);
     key(Action::kBack);assert(!key(Action::kSelect));
