@@ -49,7 +49,7 @@ def test_lighting():
         sample(2000, 3100, 41), sample(3000, 4100, 2), line(4000, 5100, 1),
         sample(5000, 6100, 7), "Entering game_screen", sample(6000, 7100, 10),
         sample(6200, 7300, 11).replace("1 drains", "0 drains"),
-        sample(1000, 7800, 20), "RB3Nx2 0.28.0 startup", sample(2000, 8800, 30)
+        sample(1000, 7800, 20), "RB3Nx2 0.29.0 startup", sample(2000, 8800, 30)
     ]
     run = "\n".join(records)
     one = (8, 7, 5, 4, 3, 2, 9, 10, 1)
@@ -113,8 +113,8 @@ def main():
     mix = "Vulkan frames 240, direct presents 255, venues 50, menu overlays 141, draws 18000"
     assert "141 menu, at least 99 stage, 50 venue updates" in gpu_summary(menu+"\n"+mix)[-1]
     assert "no graphics queue" in gpu_summary(warm + sample + "\n" + off)[-1]
-    header = "NX2 0.28.0 | Private ARM64 game module linked\n"
-    game = "RB3Nx2 0.28.0 startup\n"
+    header = "NX2 0.29.0 | Private ARM64 game module linked\n"
+    game = "RB3Nx2 0.29.0 startup\n"
     error = "Vulkan driver Native GPU runtime failed\n"
     prior = header + warm + game + sample + "\n"
     recent = header + error + off + "\n" + game
@@ -161,7 +161,7 @@ def main():
         track(-200, 1000, 1), track(2000, 3200, 2), track(4000, 5200, 3),
         track(4000, 7200, 4), "Entering game_screen", track(6000, 9200, 6),
         track(8000, 11200, 2), line(10000, 13200, 1), track(12000, 15200, 7),
-        "RB3Nx2 0.28.0 startup", track(14000, 17200, 8)])
+        "RB3Nx2 0.29.0 startup", track(14000, 17200, 8)])
     assert list(track_windows(advances)) == [(45000,81000,1,2,3,0,4,5,0)]
     assert list(track_windows(samples)) == []
     assert list(track_windows(advances, 2000, 4000)) == list(track_windows(advances))

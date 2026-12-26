@@ -2,7 +2,13 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
-## Unreleased
+## 0.29.0
+
+**The game could stop while menu sounds were playing.** On the console it stopped once, after five minutes of scrolling through the stand-in characters, with "Unregistered guest address". When a menu sound ends, one thread of the game destroys it, queues its filters for removal and then deletes its volume effect. The title thread empties the same queue whenever a sound is routed somewhere, and took the first filter from it before it took the audio lock. If that fell in between, it cleaned up a filter whose effect was already gone. The queue is now only touched under the lock, and an empty queue costs nothing. With the timing forced on a PC the old code stopped within seconds in the same place with the same message, and the new code ran the whole five-minute test. See [audio_teardown.cpp](../guest/audio_teardown.cpp).
+
+**A kit to make your own game.** `START HERE.txt` has the steps, and `MAKE MY GAME.bat` starts [make_game.py](../make_game.py) on Windows. The release holds this kit and no program, because the program is made from the game.
+
+**A call chain in the log.** When the game stops because of an address without code, the log now also has the program's own call chain. The ELF file of the same build turns it into names.
 
 **Delete the install files afterwards.** When **Install game** is done, the launcher offers to delete the disc image and the Deluxe ZIP that it just used, or only the disc image, and shows how much space that frees. It asks once more first, and **B** keeps them. Other files are never touched. It has not run on a console yet.
 

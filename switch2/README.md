@@ -1,4 +1,4 @@
-# RB3Nx2 0.28.0
+# RB3Nx2 0.29.0
 
 The full guide: every control, setting and file, and how to build by hand. **New here? Follow [the tutorial on the front page](../README.md#tutorial) instead.**
 

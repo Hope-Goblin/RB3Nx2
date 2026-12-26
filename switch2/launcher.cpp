@@ -157,7 +157,7 @@ uint64_t fileSize(const fs::path& path){
     const auto n=fs::is_regular_file(path,ec)?fs::file_size(path,ec):0;
     return ec?0:uint64_t(n);
 }
-constexpr const char* version="0.28.0";
+constexpr const char* version="0.29.0";
 constexpr int maxRows=7;
 constexpr int settingsCount=7;
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};

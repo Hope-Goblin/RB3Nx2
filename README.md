@@ -3,8 +3,8 @@
 <p align="center"><b>Rock Band 3, running natively on your Nintendo Switch 2.</b><br>Unofficial homebrew. Bring your own game.</p>
 
 > [!TIP]
-> **[Download the latest release](https://github.com/Hope-Goblin/RB3Nx2/releases/latest)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-SD.zip`**. **No compilation required.** The ZIP includes the playable Switch 2 program.
+> **The newest version:** download **`-make-your-game.zip`** from [the latest release](https://github.com/Hope-Goblin/RB3Nx2/releases/latest). It makes the program on your PC from your own disc image. Its `START HERE.txt` has the steps.
+> **Nothing to compile:** [version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0) has an **`-SD.zip`** with the playable Switch 2 program. The steps below are for that one.
 
 1. Extract the SD ZIP to the root of your exFAT card. Merge the `switch` folders if prompted.
 2. Put your own **Xbox 360 Rock Band 3 ISO** and **one** matching [Deluxe ZIP](https://rb3dx.milohax.org/downloads/) in `/rb3-game/`. Keep the Deluxe ZIP compressed. This release was tested with **r1805**.
@@ -58,7 +58,7 @@ Songs you bought as downloads have not been tested. Your own songs in `song.ini`
 
 * A Nintendo Switch 2 running homebrew with kaiHEN and full application memory. The game reserves 2.75 GiB.
 * An **exFAT SD card** with about **15 GB free during installation**. The ISO is larger than 4 GB.
-* The [latest SD ZIP](https://github.com/Hope-Goblin/RB3Nx2/releases/latest). For version 0.28.0, select **`RB3Nx2-0.28.0-SD.zip`**.
+* The SD ZIP of [version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0), **`RB3Nx2-0.28.0-SD.zip`**, or the program you [made yourself](#optional-source-build).
 
 ## Tutorial
 
@@ -180,7 +180,7 @@ The game can flash strongly. Stop if you are sensitive to that.
 
 | What you see | What to do |
 | --- | --- |
-| The menu opens but songs won't play | Use `/switch/rb3nx2.nro` from the latest SD ZIP. Older launcher-only downloads can test controllers but can't play songs. |
+| The menu opens but songs won't play | Use `/switch/rb3nx2.nro` from an SD ZIP or your own build. Older launcher-only downloads can test controllers but can't play songs. |
 | No supported Xbox game partition found | Check that the ISO is the full Xbox 360 disc image. The PS3 version also uses the `.iso` extension. |
 | Title ID does not match Rock Band 3 | Check for Xbox 360 Title ID `45410914`. |
 | Missing patch header or TU5 build stamp | Use the Xbox 360 version of Rock Band 3 Deluxe. |
@@ -193,7 +193,7 @@ Still stuck? [Open an issue](https://github.com/Hope-Goblin/RB3Nx2/issues) and i
 
 ## Questions
 
-**Can I install without compiling?** Yes. The [SD ZIP](https://github.com/Hope-Goblin/RB3Nx2/releases/latest)
+**Can I install without compiling?** Yes. The [SD ZIP of version 0.28.0](https://github.com/Hope-Goblin/RB3Nx2/releases/tag/v0.28.0)
 contains the playable `rb3nx2.nro`. Supply your Xbox 360 ISO and a compatible Deluxe ZIP. The console installs the game data.
 
 **Are the songs included?** You supply the game and song data from your own disc and the Deluxe package.
@@ -210,7 +210,7 @@ contains the playable `rb3nx2.nro`. Supply your Xbox 360 ISO and a compatible De
 <details>
 <summary>Build a personal copy from source on Windows or Linux</summary>
 
-Only follow these steps if you're building or changing the port. The SD release is already compiled.
+For versions after 0.28.0, or to change the port. On Windows, `MAKE MY GAME.bat` runs step 3 for you.
 
 1. Download the repository via **Code → Download ZIP** and extract to a short path such as `C:\RB3Nx2`.
    Allow about 15 GB free on a 64-bit PC.

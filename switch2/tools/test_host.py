@@ -54,6 +54,7 @@ run(cxx,"-Wl,--gc-sections","-o",installer,*(o for o in objects if o.stem in {"i
 run(sys.executable,"-B","switch2/tests/install_test.py",installer)
 run_file_test("switch2/tests/highway_clock_test.cpp",set())
 run_file_test("switch2/tests/stage_rate_test.cpp",set())
+run_file_test("switch2/tests/audio_teardown_test.cpp",set())
 objects.append(compile_it("switch2/guestmem/arena.cpp"))
 run_file_test("switch2/tests/stage_light_test.cpp",{"arena"})
 run_file_test("switch2/tests/stage_constants_test.cpp",{"arena"})

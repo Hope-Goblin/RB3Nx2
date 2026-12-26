@@ -338,7 +338,7 @@ std::string BootImage(const std::filesystem::path& file){
     std::ofstream(startupLog.path,std::ios::trunc).close();
 #endif
     progress.begin();
-    startupLog.note("RB3Nx2 0.28.0 startup");
+    startupLog.note("RB3Nx2 0.29.0 startup");
     Startup session;
     try{
         auto* entry=session.prepare(file);

@@ -35,9 +35,10 @@ MENU_HOOKS={"BinStream__ReadEndian","UIManager__PushScreen","UIScreen__Enter","S
             "LoadMgr__PollFrontLoader","SynchronizationEvent__Wait"}
 EFFECT_HOOKS={"DSP__Synapse__Synapse__ProcessInPlace","EQEffect__Process",
               "CompressionEffect__Process","DelayEffect__Process"}
+AUDIO_HOOKS={"XAUDIO2__CX2Engine__DestroyPendingFilters"}
 MIC_HOOKS={"ExternalMicThreadEntry","MicXbox__Poll"}
 MATH_HOOKS={"_Multiply_Matrix3","rb3_Multiply_824EF508","rb3_Multiply_8227DE10"}
-TITLE_HOOKS=RENDER_HOOKS|PAD_HOOKS|MENU_HOOKS|EFFECT_HOOKS|MIC_HOOKS|MATH_HOOKS|{"mdct_backward","vorbis_book_decodev_add","decode_packed_entry_number"}
+TITLE_HOOKS=RENDER_HOOKS|PAD_HOOKS|MENU_HOOKS|EFFECT_HOOKS|AUDIO_HOOKS|MIC_HOOKS|MATH_HOOKS|{"mdct_backward","vorbis_book_decodev_add","decode_packed_entry_number"}
 
 
 def check(ok, reason):
@@ -366,7 +367,7 @@ def bind_version(xex,out):
 
 def runtime_sources():
     sources = [guest/name for name in ("dispatch.cpp","critical.cpp","crt.cpp","xam_input.cpp",
-                                       "time_imports.cpp","xaudio.cpp","effect_idle.cpp","heap.cpp","sync.cpp","resize.cpp",
+                                       "time_imports.cpp","xaudio.cpp","effect_idle.cpp","audio_teardown.cpp","heap.cpp","sync.cpp","resize.cpp",
                                        "log_sink.cpp","mmio.cpp","engine.cpp","boot.cpp",
                                        "files.cpp","events.cpp","threads.cpp","video.cpp","system_alloc.cpp",
                                        "modules.cpp","xmp.cpp","scene.cpp","draw_rect.cpp","draw_mesh.cpp",
