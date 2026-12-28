@@ -62,6 +62,30 @@ public:
     }
 };
 
+// Guitars send their whammy bar on the right stick, to the left. One made for
+// the Switch rests in the centre. An Xbox 360 guitar behind an adapter rests at
+// the far left instead, which would read as a whammy bar that is always down
+// and as a menu direction that is always held. Learn which one this is, and
+// give both as centre to left.
+class WhammyRest {
+    uint64_t since{};
+    int8_t zone{};      // 1 far left, 2 centre, 0 anywhere else
+    bool left{}, known{};
+public:
+    static constexpr uint64_t kFirstMs = 300, kLaterMs = 4000;
+    bool restsLeft() const { return left; }
+    int16_t sample(uint64_t now, int16_t x) {
+        const int8_t at = x < -30000 ? 1 : std::abs(int(x)) < 4000 ? 2 : 0;
+        if (at != zone) { zone = at; since = now; }
+        const auto held = now - since;
+        // A whammy bar is not held down for seconds, and a report can come
+        // late. So the first choice is quick and can still be corrected.
+        if (zone == 2 && held >= kFirstMs) { left = false; known = true; }
+        if (zone == 1 && held >= (known && !left ? kLaterMs : kFirstMs)) { left = true; known = true; }
+        return left ? int16_t(-(int(x) + 32768) / 2) : x;
+    }
+};
+
 // Collect changes independently of the guest's frame rate. Present and input
 // polling can run several times in different orders on a single game frame.
 // Only an actual title poll advances this queue. Never replay a long backlog.

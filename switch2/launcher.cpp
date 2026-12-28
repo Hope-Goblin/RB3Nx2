@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <rex/memory/mapped_memory.h>
 #include <system_error>
 #ifdef __SWITCH2__
@@ -159,8 +160,48 @@ uint64_t fileSize(const fs::path& path){
 }
 constexpr const char* version="0.29.0";
 constexpr int maxRows=7;
-constexpr int settingsCount=7;
+// The rows of the settings, in order.
+enum Setting {VolumeRow,InstrumentRow,ControlsRow,FrameRateRow,TestSoundRow,GraphicsRow,StrumRow,MicrophoneRow,settingsCount};
 constexpr const char* instrument_key[]={"controller_type","nx2_pad_2","nx2_pad_3","nx2_pad_4"};
+constexpr const char* instrumentKey[]={"gamepad","guitar","drums"};   // as instrumentTypes
+constexpr const char* usbControlsKey="nx2_controls_usb_guitar";
+string controlsKey(int player,int kind){return "nx2_controls_p"+std::to_string(player+1)+"_"+instrumentKey[kind];}
+int kindOf(int type){
+    const auto it=std::ranges::find(instrumentTypes,type);
+    return it==instrumentTypes.end()?0:int(it-instrumentTypes.begin());
+}
+// What can be changed, and the button that plays it by default.
+struct Part {const char* name;ControlBit bit;int fret;};
+namespace xb=input::xbox;
+constexpr Part gamepadParts[]={{"Green",kSampleZL,0},{"Red",xb::kLeftShoulder,1},{"Yellow",xb::kRightShoulder,2},
+    {"Blue",kSampleZR,3},{"Orange",xb::kButtonA,4},{"Overdrive",xb::kBack,-1},{"Start and pause",xb::kStart,-1}};
+constexpr Part guitarParts[]={{"Green",xb::kButtonA,0},{"Red",xb::kButtonB,1},{"Yellow",xb::kButtonY,2},
+    {"Blue",xb::kButtonX,3},{"Orange",xb::kLeftShoulder,4},{"Strum up",xb::kDpadUp,-1},{"Strum down",xb::kDpadDown,-1},
+    {"Whammy bar",kSampleZR,-1},{"Overdrive",xb::kBack,-1},{"Start and pause",xb::kStart,-1}};
+constexpr Part drumParts[]={{"Red",xb::kButtonB,1},{"Yellow",xb::kButtonY,2},{"Blue",xb::kButtonX,3},
+    {"Green",xb::kButtonA,0},{"Kick",xb::kLeftShoulder,4},{"Second kick",xb::kRightShoulder,4},{"Start and pause",xb::kStart,-1}};
+// The strum bar of a USB guitar is the only one it has, so it stays.
+constexpr Part usbParts[]={{"Green",xb::kButtonA,0},{"Red",xb::kButtonB,1},{"Yellow",xb::kButtonY,2},
+    {"Blue",xb::kButtonX,3},{"Orange",xb::kLeftShoulder,4},{"Overdrive",xb::kBack,-1},{"Start and pause",xb::kStart,-1}};
+std::span<const Part> partsOf(int type,bool usb){
+    if(usb)return usbParts;
+    if(type==input::kSubtypeDrums)return drumParts;
+    if(type==input::kSubtypeGamepad)return gamepadParts;
+    return guitarParts;
+}
+string buttonText(ControlBit bit,bool usb){
+    if(usb)for(const auto& p:usbParts)if(p.bit==bit)
+        return p.fret>=0?string(p.name)+" fret":bit==xb::kBack?"Share or stick click":"Options";
+    if(bit==xb::kStart)return "+";
+    if(bit==xb::kBack)return "-";
+    if(bit==xb::kLeftThumb)return "Left stick click";
+    if(bit==xb::kRightThumb)return "Right stick click";
+    if(bit==xb::kDpadUp)return "D-pad up";
+    if(bit==xb::kDpadDown)return "D-pad down";
+    if(bit==xb::kDpadLeft)return "D-pad left";
+    if(bit==xb::kDpadRight)return "D-pad right";
+    return string(ControlText(bit));
+}
 } // namespace
 
 Launcher::Launcher(fs::path folder):base(std::move(folder)){
@@ -189,6 +230,13 @@ Launcher::Launcher(fs::path folder):base(std::move(folder)){
             if(line.key=="nx2_fast_menus"){fast_menus=value!="false";continue;}
             if(line.key=="nx2_tap_strum"){tap_strum=value!="false";continue;}
             if(line.key=="nx2_microphone"){microphone=value=="true";continue;}
+            if(value.size()>1 && value.front()=='"' && value.back()=='"'){
+                const auto text=value.substr(1,value.size()-2);
+                if(line.key==usbControlsKey)usbControls=ControlMap::parse(text);
+                for(int p=0;p<4;++p)for(int k=0;k<3;++k)
+                    if(line.key==controlsKey(p,k))controls[p][k]=ControlMap::parse(text);
+                continue;
+            }
             int v=0;
             auto conv=std::from_chars(value.data(),value.data()+value.size(),v);
             if(conv.ec!=std::errc{}||conv.ptr!=value.data()+value.size())continue;
@@ -198,7 +246,19 @@ Launcher::Launcher(fs::path folder):base(std::move(folder)){
         }
     }
     SetMicrophone(microphone);
+    sendControls();
     Refresh();
+}
+ControlMap& Launcher::controlsOf(int player){
+    return Pads()[player].guitar?usbControls:controls[player][kindOf(instruments[player])];
+}
+const ControlMap& Launcher::Controls(int player) const {
+    return Pads()[player].guitar?usbControls:controls[player][kindOf(instruments[player])];
+}
+void Launcher::sendControls(){
+    std::array<ControlMap,4> seats;
+    for(int i=0;i<4;++i)seats[i]=controls[i][kindOf(instruments[i])];
+    SetControls(seats,usbControls);
 }
 std::string_view Launcher::KindWord() const {return kindWords[kindWord];}
 bool Launcher::persist(){
@@ -208,7 +268,7 @@ bool Launcher::persist(){
     }
     const auto file=base/"nx2.toml";
     if(fs::is_regular_file(file,ec)&&(fs::file_size(file,ec)>65536||ec))return false;
-    const launcher::ConfigEdit edits[]={
+    std::vector<launcher::ConfigEdit> edits{
         {"game_volume",launcher::ConfigValue(int64_t(volume))},
         {instrument_key[0],launcher::ConfigValue(int64_t(instruments[0]))},
         {instrument_key[1],launcher::ConfigValue(int64_t(instruments[1]))},
@@ -218,7 +278,15 @@ bool Launcher::persist(){
         {"nx2_tap_strum",launcher::ConfigValue(tap_strum)},
         {"nx2_microphone",launcher::ConfigValue(microphone)},
         {"debug_overlay",launcher::ConfigValue(show_fps)}};
-    return launcher::SaveConfigFile(file,edits).ok;
+    // Only what differs from the standard controls is in the file.
+    const auto keep=[&](string key,const ControlMap& map){
+        edits.push_back({std::move(key),map.standard()?std::nullopt:std::optional(launcher::ConfigValue(map.text()))});
+    };
+    for(int p=0;p<4;++p)for(int k=0;k<3;++k)keep(controlsKey(p,k),controls[p][k]);
+    keep(usbControlsKey,usbControls);
+    const bool ok=launcher::SaveConfigFile(file,edits).ok;
+    if(ok)unsaved=false;
+    return ok;
 }
 void Launcher::Refresh(){
     // Only visit this application's own directory, never an entire SD card.
@@ -290,6 +358,8 @@ void Launcher::StartPending(){
     startupLog.note("Controller types P1 "+label(instruments[0])+", P2 "+label(instruments[1])+
                     ", P3 "+label(instruments[2])+", P4 "+label(instruments[3]));
     startupLog.note(tapStrum?"Guitar strum Tap":"Guitar strum Manual");
+    for(int i=0;i<4;++i)if(!Controls(i).standard())
+        startupLog.note("Controls P"+std::to_string(i+1)+" "+Controls(i).text());
     ReleaseLauncherArt();
     message=module->boot(root/"default.xex");
     startupLog.note(message);
@@ -298,6 +368,7 @@ void Launcher::open(Page to){
     audio_service.Stop();message.clear();glide.Reset();active=to;
     if(to==Page::Songs){worker.Start(base/"songs");song=0;}
     if(to==Page::Preferences)option=0;
+    if(to==Page::Controls){part=0;listen=Listen::Off;}
     if(to==Page::Install){installed=askDelete=false;discBytes=zipBytes=0;sources=FindInstallFiles(base);}
 }
 void Launcher::startInstall(){
@@ -340,8 +411,35 @@ void Launcher::deleteSources(bool both){
     message=discBytes || (both && zipBytes)?"Not everything could be deleted. You can delete the rest on a PC.":
             "Deleted. "+gigabytes(gone)+" GB are free again.";
 }
+// Any button can be the answer, also those that the menus use. Giving no
+// answer for a few seconds is the way out.
+void Launcher::listenForButton(double now){
+    if(listen==Listen::Off)return;
+    const auto& pad=Pads()[seat];
+    uint16_t held=pad.physical;
+    const auto parts=partsOf(instruments[seat],pad.guitar);
+    if(!pad.connected || active!=Page::Controls || part>=int(parts.size())){listen=Listen::Off;return;}
+    if(pad.guitar){
+        uint16_t known=0;
+        for(const auto& p:usbParts)known|=p.bit;
+        held&=known;
+    }
+    if(listen==Listen::Ready){if(!held){listen=Listen::Press;listenEnd=now+6;}}
+    else if(listen==Listen::Release){if(!held)listen=Listen::Off;}
+    else if(held){
+        const ControlBit pressed=held&-held;
+        auto& map=controlsOf(seat);
+        const auto before=map.button(parts[part].bit);
+        map.assign(parts[part].bit,pressed);
+        sendControls();
+        if(before!=pressed)unsaved=true;
+        message=before==pressed?"No change":"Unsaved changes";
+        listen=Listen::Release;
+    }else if(now>=listenEnd){listen=Listen::Off;message="No button pressed";}
+}
 bool Launcher::Handle(Action a,double now){
     if(pending)return true;
+    if(listen!=Listen::Off)return true;
     const bool select=a==Action::kSelect,back=a==Action::kBack;
     const int vertical=a==Action::kUp?-1:a==Action::kDown?1:0;
     const int horizontal=a==Action::kLeft?-1:a==Action::kRight?1:0;
@@ -350,7 +448,7 @@ bool Launcher::Handle(Action a,double now){
         if(a==Action::kPlay)open(Page::Hub);
         else if(back)for(int i=0;i<4;++i){
             const auto& p=Pads()[i];
-            if(instruments[i]!=1 && p.connected && (p.buttons & input::xbox::kBack)){
+            if(instruments[i]!=1 && p.connected && (p.physical & input::xbox::kBack)){
                 open(Page::Hub);break;
             }
         }
@@ -365,6 +463,28 @@ bool Launcher::Handle(Action a,double now){
         const bool discOnly=a==Action::kSecondary && discBytes && zipBytes;
         if(select || back || discOnly)askDelete=false;
         if(select || discOnly)deleteSources(!discOnly);
+        return true;
+    }
+    if(active==Page::Controls){
+        const auto parts=partsOf(instruments[seat],Pads()[seat].guitar);
+        part=std::min(part,int(parts.size())-1);
+        auto& map=controlsOf(seat);
+        if(back){open(Page::Preferences);option=ControlsRow;if(unsaved)message="Unsaved changes. Press + to save them.";}
+        else if(vertical)part=ui::MoveSelection(part,vertical,int(parts.size()),true);
+        else if(a==Action::kPreviousCategory||a==Action::kNextCategory){
+            seat=(seat+(a==Action::kPreviousCategory?3:1))%4;part=0;
+        }else if(select){
+            if(Pads()[seat].connected)listen=Listen::Ready;
+            else message="Connect the controller of player "+std::to_string(seat+1)+" first.";
+        }else if(a==Action::kSecondary || a==Action::kReset){
+            if(a==Action::kReset)map={};
+            else{
+                ControlBit yellow=0,blue=0;
+                for(const auto& p:parts){if(p.fret==2)yellow=p.bit;if(p.fret==3)blue=p.bit;}
+                map.swap(yellow,blue);
+            }
+            sendControls();unsaved=true;message="Unsaved changes";
+        }else if(a==Action::kPlay)message=persist()?"Controls saved":"Cannot save to the SD card";
         return true;
     }
     if(back){if(active==Page::Hub){row=int(menu.size())-1;}else open(Page::Hub);return true;}
@@ -403,24 +523,30 @@ bool Launcher::Handle(Action a,double now){
     }else if(active==Page::Preferences){
         if(vertical){option=ui::MoveSelection(option,vertical,settingsCount,true);message.clear();}
         else if(a==Action::kPreviousCategory||a==Action::kNextCategory){
-            option=1;seat=(seat+(a==Action::kPreviousCategory?3:1))%4;message.clear();
-        }else if(a==Action::kSecondary||(select&&option==3)){
+            if(option!=ControlsRow)option=InstrumentRow;
+            seat=(seat+(a==Action::kPreviousCategory?3:1))%4;message.clear();
+        }else if(a==Action::kSecondary||(select&&option==TestSoundRow)){
             if(audio_service.Position()>=0){audio_service.Stop();message.clear();}
             else if(!audio_service.Start(volume)){
                 char buf[70];std::snprintf(buf,sizeof buf,"Audio unavailable, error %08X",audio_service.Error());message=buf;
             }else message.clear();
-        }else if((horizontal||select||a==Action::kReset)&&option!=3){
+        }else if(option==ControlsRow && (select||horizontal>0)){
+            open(Page::Controls);
+            if(unsaved)message="Unsaved changes";
+        }else if((horizontal||select||a==Action::kReset)&&option!=TestSoundRow&&(option!=ControlsRow||a==Action::kReset)){
             audio_service.Stop();
             const bool reset=a==Action::kReset;
-            if(option==0)volume=reset?85:std::clamp(volume+(horizontal?horizontal:1)*5,0,200);
-            if(option==1){
+            if(option==VolumeRow)volume=reset?85:std::clamp(volume+(horizontal?horizontal:1)*5,0,200);
+            if(option==ControlsRow)controlsOf(seat)={};
+            if(option==InstrumentRow){
                 const int index=int(std::ranges::find(instrumentTypes,instruments[seat])-instrumentTypes.begin());
                 instruments[seat]=instrumentTypes[reset?0:ui::MoveSelection(index,horizontal?horizontal:1,int(instrumentTypes.size()),true)];
             }
-            if(option==2)show_fps=reset?false:!show_fps;
-            if(option==4)fast_menus=reset?true:!fast_menus;
-            if(option==5)tap_strum=reset?true:!tap_strum;
-            if(option==6){microphone=reset?false:!microphone;SetMicrophone(microphone);}
+            if(option==FrameRateRow)show_fps=reset?false:!show_fps;
+            if(option==GraphicsRow)fast_menus=reset?true:!fast_menus;
+            if(option==StrumRow)tap_strum=reset?true:!tap_strum;
+            sendControls();
+            if(option==MicrophoneRow){microphone=reset?false:!microphone;SetMicrophone(microphone);}
             ui::NudgeArrow(horizontal,now);
             message="Unsaved changes";
         }else if(a==Action::kPlay)message=persist()?"Preferences saved":"Cannot save to the SD card";
@@ -428,6 +554,7 @@ bool Launcher::Handle(Action a,double now){
     return true;
 }
 void Launcher::Paint(const Canvas& c,double now,bool docked,double fps,unsigned hz){
+    listenForButton(now);
     PublishPads(Pads(),instruments);
     if(worker.Poll(library))song=0;
     finishInstall();
@@ -448,6 +575,7 @@ void Launcher::Paint(const Canvas& c,double now,bool docked,double fps,unsigned 
         case Page::Preferences:header(c,"Settings");settings(c,now);break;
         case Page::Controllers:header(c,"Test controllers");devices(c);break;
         case Page::Songs:header(c,"Local songs");songs(c);break;
+        case Page::Controls:header(c,"Controls");remap(c,now);break;
     }
 }
 void Launcher::header(const Canvas& c,const char* title){c.title(70,132,64,title);}
@@ -609,7 +737,7 @@ void Launcher::install(const Canvas& c,double now){
     else hints(c,{{"A","Look again"},{"Y","Game files"},{"B","Back"}});
 }
 void Launcher::settings(const Canvas& c,double now){
-    const string rows[]={"Volume","P"+std::to_string(seat+1)+" instrument","Launcher frame rate","Test sound","Menu graphics","Guitar strum","Microphone"};
+    const string rows[]={"Volume","P"+std::to_string(seat+1)+" instrument","P"+std::to_string(seat+1)+" controls","Launcher frame rate","Test sound","Menu graphics","Guitar strum","Microphone"};
     int ms=audio_service.Position();
     const auto stats=audio_service.Stats();
     if(ms>=4000){
@@ -619,26 +747,26 @@ void Launcher::settings(const Canvas& c,double now){
         message="Audio stopped. Device error "+std::to_string(audio_service.Error());
         audio_service.Stop();
     }
-    const string values[]={std::to_string(volume)+"%",label(instruments[seat]),show_fps?"Show":"Hide",ms>=0?"Stop":"Play",
+    const string values[]={std::to_string(volume)+"%",label(instruments[seat]),Controls(seat).standard()?"Standard":"Changed",show_fps?"Show":"Hide",ms>=0?"Stop":"Play",
                            fast_menus?"Fast":"Animated",tap_strum?"Tap":"Manual",microphone?"On":"Off"};
     static_assert(std::size(rows)==settingsCount && std::size(values)==settingsCount);
     for(int i=0;i<settingsCount;++i){
-        const int y=176+50*i;
+        const int y=176+44*i;
         const bool lit=i==option;
-        if(lit)chosen(c,72,float(y),660,49);
+        if(lit)chosen(c,72,float(y),660,43);
         else if(i && i-1!=option)line(c,y,72,660);
-        c.text(72,y+34,25,rows[i],lit?white:RGB(198,192,183),lit);
+        c.text(72,y+31,24,rows[i],lit?white:RGB(198,192,183),lit);
         const int n=lit?int(ui::ArrowNudge(1,now)-ui::ArrowNudge(-1,now)):0;
-        c.right(732+n,y+34,25,values[i],lit?gold:white,true);
+        c.right(732+n,y+31,24,values[i],lit?gold:white,true);
     }
-    c.text(820,208,19,option==6?"Microphone":"Sound",muted);
+    c.text(820,208,19,option==MicrophoneRow?"Microphone":"Sound",muted);
     const auto meter=[&](int count,int hot){
         for(int i=0;i<8;i++)c.box(float(820+i*49),316,41,10,2,i<count?(i>=hot?colors[1]:gold):rule);
     };
     const auto target=AudioRouteTarget();
     const bool onGuitar=AudioRouteOnGuitar();
     const auto save=[&]{hints(c,{{"<","Change"},{"L R","Player"},{"X","Test sound"},{"Y","Reset"},{"+","Save"},{"B","Back"}});};
-    if(option==6){
+    if(option==MicrophoneRow){
         // The same bars show how loud the singer is.
         c.text(820,246,30,!microphone?"Off":MicrophoneReady()?"Listening":"Not ready",MicrophoneReady()?white:muted,true,388);
         c.text(820,284,20,microphone?"Sing to test. Half of the bars is plenty.":"Turn it on to sing.",muted,false,388);
@@ -653,24 +781,26 @@ void Launcher::settings(const Canvas& c,double now){
     c.text(820,284,20,onGuitar?"The guitar is also a USB headset.":ms>=0?"Playing eight clicks":"Test it with eight clicks.",muted,false,388);
     const int beat=ms<0?-1:module?int(module->timeToTick(ms,120.)/480.):ms/500;
     meter(beat+1,8);
-    if(onGuitar && (option==0 || option==3) && message.empty()){
+    if(onGuitar && (option==VolumeRow || option==TestSoundRow) && message.empty()){
         c.text(72,578,22,"The console sends all sound to the guitar. To change it:",coral,true);
         c.text(72,611,20,"HOME Menu, System Settings, Audio, Audio Output Source. Choose the speakers or the TV.",muted);
         save();
         return;
     }
-    const bool padtar=option==1 && instruments[seat]==1;
+    const bool padtar=option==InstrumentRow && instruments[seat]==1;
     c.text(72,578,22,!message.empty()?message:
-           option==5?"How a guitar without a strum bar plays, such as a Joy-Con or a gamepad.":
-           option==4?"Animated can be much slower.":
-           option==3?"Plays through the console's current output.":
-           option==2?"Shows the refresh rate and more in the corner of this launcher.":
+           option==ControlsRow?"Choose which button plays each fret, pad and strum.":
+           option==StrumRow?"How a guitar without a strum bar plays, such as a Joy-Con or a gamepad.":
+           option==GraphicsRow?"Animated can be much slower.":
+           option==TestSoundRow?"Plays through the console's current output.":
+           option==FrameRateRow?"Shows the refresh rate and more in the corner of this launcher.":
            padtar?"Gamepad sends Xbox 360 controls, for the Padtar of Rock Band 3 Deluxe.":
-           option==1?"Each player can use a different instrument.":"The loudness of the whole game.",white,true,1136);
-    c.text(72,611,20,option==5?(tap_strum?"Tap: press a fret or chord to strum. Hold it for long notes.":"Manual: hold the fret or chord and press D-pad Up or Down to strum."):
-           option==4?"Fast holds 3D backgrounds while a menu loads. Animated draws each scene.":
+           option==InstrumentRow?"Each player can use a different instrument.":"The loudness of the whole game.",white,true,1136);
+    c.text(72,611,20,option==ControlsRow?"Blue and yellow the wrong way round on your guitar? This is the place. Press A to open it.":
+           option==StrumRow?(tap_strum?"Tap: press a fret or chord to strum. Hold it for long notes.":"Manual: hold the fret or chord and press D-pad Up or Down to strum."):
+           option==GraphicsRow?"Fast holds 3D backgrounds while a menu loads. Animated draws each scene.":
            padtar?"Frets are ZL, L, R, ZR and A. Minus is overdrive, the left stick is the whammy bar.":
-           option==1?"Guitar, Drums or Gamepad. A USB guitar is always a guitar.":"",muted);
+           option==InstrumentRow?"Guitar, Drums or Gamepad. A USB guitar is always a guitar.":"",muted);
     save();
 }
 void Launcher::devices(const Canvas& c){
@@ -693,12 +823,52 @@ void Launcher::devices(const Canvas& c){
         c.right(1208,top+55,20,held->extra,white,true);
     }
     line(c,176+4*96);
-    c.text(72,592,20,padtar?"Gamepad frets are ZL, L, R, ZR and A. Minus is overdrive, the left stick is the whammy bar.":
+    bool changed=false;
+    for(int i=0;i<4;++i)changed|=Pads()[i].connected && !Controls(i).standard();
+    c.text(72,592,20,changed?"The frets above follow your own controls. Settings, Controls changes them.":padtar?"Gamepad frets are ZL, L, R, ZR and A. Minus is overdrive, the left stick is the whammy bar.":
            tap_strum?"Guitar frets are A, B, Y, X and L. Tap one to strum it, hold it for long notes. ZR is the whammy bar.":
            "Guitar frets are A, B, Y, X and L. Hold them and press D-pad Up or Down to strum. ZR is the whammy bar.",white);
-    c.text(72,622,20,"Drum pads are B, Y, X and A. The kick is L or R.",muted);
+    c.text(72,622,20,changed?"":"Drum pads are B, Y, X and A. The kick is L or R.",muted);
     hints(c,{{"+","Back"}});
     c.right(1208,687,19,UsbGuitarStatus(),usb?green:muted);
+}
+void Launcher::remap(const Canvas& c,double now){
+    const auto& pad=Pads()[seat];
+    const auto parts=partsOf(instruments[seat],pad.guitar);
+    const auto& map=Controls(seat);
+    part=std::min(part,int(parts.size())-1);
+    c.text(72,172,22,"Player "+std::to_string(seat+1)+", "+(pad.guitar?"USB guitar":label(instruments[seat])),white,true);
+    c.right(732,172,20,pad.connected?pad.name:"Not connected",muted);
+    constexpr int step=37,top=188;
+    for(int i=0;i<int(parts.size());++i){
+        const int y=top+step*i;
+        const auto& p=parts[i];
+        const bool lit=i==part,asking=lit && listen!=Listen::Off && listen!=Listen::Release;
+        const auto button=map.button(p.bit);
+        if(lit)chosen(c,72,float(y),660,float(step-1));
+        else if(i && i-1!=part)line(c,y,72,660);
+        if(p.fret>=0)c.disc(84,float(y)+18.5f,8,8,colors[p.fret]);
+        c.text(108,y+26,21,p.name,lit?white:RGB(198,192,183),lit);
+        c.right(732,y+26,21,asking?"Press a button":buttonText(button,pad.guitar),asking||button!=p.bit?gold:white,true);
+    }
+    // What the game gets, to try the result at once.
+    c.text(820,208,19,"Try it",muted);
+    if(const auto held=heldBy(seat+1)){
+        DrawKeys(c,820,232,held->drums,held->frets);
+        c.text(820,310,20,held->extra,white,true,388);
+    }
+    if(listen==Listen::Press){
+        const int left=std::max(1,int(std::ceil(listenEnd-now)));
+        c.text(72,592,22,string("Press the button for ")+parts[part].name+". "+std::to_string(left),gold,true,1136);
+        c.text(72,622,20,"Or wait to leave it as it is.",muted);
+        return;
+    }
+    c.text(72,592,22,!message.empty()?message:"The two buttons trade places, so every part keeps a button.",
+           message.starts_with("Cannot")?coral:white,true,1136);
+    c.text(72,622,20,pad.guitar?"Its strum bar and whammy bar always work.":
+           instruments[seat]==input::kSubtypeGuitarAlternate?(tap_strum?"Does your guitar have a strum bar? Then set Guitar strum to Manual in the settings.":
+           "The right stick also works as the whammy bar."):"These are for the game. The launcher's menus keep the standard buttons.",muted,false,1136);
+    hints(c,{{"A","Change"},{"X","Swap blue and yellow"},{"L R","Player"},{"Y","Reset"},{"+","Save"},{"B","Back"}});
 }
 void Launcher::songs(const Canvas& c){
     int n=int(library.songs.size());

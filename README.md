@@ -180,6 +180,8 @@ With a normal controller, choose **Gamepad** in the launcher's settings. Every b
 | Orange | A |
 | Overdrive | - |
 
+**Another layout?** In the version from this page's source, **Settings → P1 controls** changes every button. Are blue and yellow swapped on your guitar? Press **X** there. Version 0.28.0 doesn't have this yet.
+
 **Do you have a Riffmaster?** Plug its receiver into the console or the dock and turn the guitar on. It becomes Player 1 by itself. Raise the neck for overdrive.
 
 Hold **+ and -** together to go back to the launcher. **Test controllers** there shows every button you press. Drums, singing and the other controls are in [the full guide](switch2/README.md#controls).

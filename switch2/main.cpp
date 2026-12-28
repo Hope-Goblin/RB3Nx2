@@ -94,11 +94,11 @@ extern "C" void band3_refresh_input(){
 extern "C" bool band3_poll_display(){
     if((!activeFramebuffer && !gpuDisplay) || !appletMainLoop())return false;
     if(appletGetFocusState()==AppletFocusState_Background)return false;
-    // Read the live exit chord. Only guest input polls consume button edges.
+    // Read the live exit chord, whatever these two buttons play. Only guest input polls consume button edges.
     band3::nx2::SampleGamePads();
     constexpr auto stop=band3::input::xbox::kStart|band3::input::xbox::kBack;
     for(const auto& pad:band3::nx2::Pads()){
-        if(pad.connected && (pad.buttons&stop)==stop)
+        if(pad.connected && (pad.physical&stop)==stop)
             throw std::runtime_error("Returned to launcher with Plus and Minus");
     }
     return true;

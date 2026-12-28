@@ -2,6 +2,12 @@
 
 Newest first. Rates were measured on the console unless the text says otherwise.
 
+## Unreleased
+
+**Change the controls.** **Settings**, **P1 controls** shows which button plays each fret, pad, strum, the whammy bar, overdrive and Start, for each player and each instrument, and for a USB guitar. Choose one, press A and then the button for it. The two buttons trade places. **X** swaps blue and yellow at once: guitars and adapters with Santroller's firmware send these two the other way round in their Switch mode than this port expects. The launcher's menus and the way back to it, + and -, keep the standard buttons. See [controls.h](../controls.h). It has not run on a console yet.
+
+**The whammy bar of guitars that act as a controller.** They send it on the right stick, to the left, which was ignored. Santroller's rests in the centre and an Xbox 360 guitar's at the far left. The port now learns which one it is. Without that, an Xbox 360 guitar behind an adapter would hold Left in the launcher's menus. Tested on a PC with made-up input, not with a guitar.
+
 ## 0.29.0
 
 **The game could stop while menu sounds were playing.** On the console it stopped once, after five minutes of scrolling through the stand-in characters, with "Unregistered guest address". When a menu sound ends, one thread of the game destroys it, queues its filters for removal and then deletes its volume effect. The title thread empties the same queue whenever a sound is routed somewhere, and took the first filter from it before it took the audio lock. If that fell in between, it cleaned up a filter whose effect was already gone. The queue is now only touched under the lock, and an empty queue costs nothing. With the timing forced on a PC the old code stopped within seconds in the same place with the same message, and the new code ran the whole five-minute test. See [audio_teardown.cpp](../guest/audio_teardown.cpp).

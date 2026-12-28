@@ -247,6 +247,40 @@ int main(int argc,char** argv){
     key(Action::kPlay);key(Action::kBack);
     Launcher restored(base);
     assert(restored.TapStrum() && !restored.FastMenus() && restored.Instrument(1)==8);
+    {
+        // Remap player 1's guitar as someone with a swapped one would.
+        key(Action::kSelect);assert(app.Current()==Page::Preferences);
+        key(Action::kDown);key(Action::kPreviousCategory);key(Action::kDown);capture("controls-row");
+        key(Action::kSelect);assert(app.Current()==Page::Controls && app.Controls(0).standard());
+        capture("controls");
+        key(Action::kSecondary);assert(app.Controls(0).text()=="X=Y,Y=X");
+        fixture[32].buttons=HidNpadButton_X;PollPads(now);capture("controls-swapped");
+        fixture[32].buttons=0;PollPads(now);
+        auto wait=[&](uint64_t held){fixture[32].buttons=held;now+=.1;PollPads(now);capture("controls-listen");};
+        for(int i=0;i<6;++i)key(Action::kDown);                 // strum down
+        fixture[32].buttons=HidNpadButton_A;PollPads(now);key(Action::kSelect);
+        wait(HidNpadButton_A);assert(app.Listening());          // the press that asked does not count
+        wait(0);assert(app.Handle(Action::kBack,now) && app.Current()==Page::Controls);
+        wait(HidNpadButton_ZL);
+        assert(app.Controls(0).button(band3::input::xbox::kDpadDown)==kSampleZL);
+        wait(HidNpadButton_ZL);assert(app.Listening());
+        wait(0);assert(!app.Listening());
+        const auto before=app.Controls(0);
+        key(Action::kSelect);wait(0);now+=7;wait(0);
+        assert(!app.Listening() && app.Controls(0)==before);    // no answer changes nothing
+        capture("controls-changed");
+        key(Action::kPlay);key(Action::kBack);assert(app.Current()==Page::Preferences);
+        Launcher kept(base);
+        assert(kept.Controls(0)==before && kept.Controls(1).standard());
+        key(Action::kReset);assert(app.Controls(0).standard());
+        key(Action::kPlay);
+        assert(Launcher(base).Controls(0).standard());
+        std::ifstream file(base/"nx2.toml");
+        const std::string text((std::istreambuf_iterator<char>(file)),{});
+        assert(text.find("nx2_controls")==text.npos);
+        key(Action::kUp);key(Action::kNextCategory);key(Action::kUp);key(Action::kBack);
+        std::cout<<"PASS remapping, one-press swap, time-out, saving and reset\n";
+    }
     writeTestFile(temp/"legacy"/"nx2.toml","nx2_fast_menus = false\n");
     Launcher legacy(temp/"legacy");
     assert(!legacy.FastMenus() && legacy.TapStrum() && !legacy.Microphone());

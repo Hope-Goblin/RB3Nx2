@@ -148,6 +148,11 @@ int main(){
     update();
     auto guitar=DecodeGuitar(ReadInputState(original).value());
     assert(guitar.strum_up && guitar.frets[kGreen] && guitar.frets[kBlue] && guitar.whammy>.99f);
+    // A Switch guitar's whammy bar pulls the right stick to the left.
+    fixture[32].buttons=0;fixture[32].stick[1]={-32767,0};update();
+    assert(DecodeGuitar(ReadInputState(original).value()).whammy>.99f);
+    fixture[32].stick[1]={3000,2000};update();
+    assert(DecodeGuitar(ReadInputState(original).value()).whammy<.01f);
     fixture[32]={};update();
     assert(!ReadInputCaps(original) && !ReadInputState(original));
     assert(PlayerDevices()[0].player==2 && PlayerDevices()[0].id==second);

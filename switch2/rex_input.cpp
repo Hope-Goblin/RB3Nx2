@@ -75,7 +75,9 @@ Gamepad360 asInstrument(const Pad& p,bool drums){
     g.strum_up=nav.dpad_up;g.strum_down=nav.dpad_down;
     g.solo=down(xbox::kRightShoulder);
     g.tilt=p.zl?1.f:std::clamp((float(p.other_y)-4096.f)/28671.f,0.f,1.f);
-    g.whammy=p.zr?1.f:std::clamp((-float(p.other_y)-4096.f)/28672.f,0.f,1.f);
+    // Down on a gamepad's right stick. Guitars with Santroller's firmware move
+    // it to the left, from the centre, while they pose as a Switch controller.
+    g.whammy=p.zr?1.f:std::clamp((-float(std::min(p.other_x,p.other_y))-4096.f)/28672.f,0.f,1.f);
     return EncodeGuitar(g);
 }
 void queueEdges(Device& d,uint16_t buttons){

@@ -15,7 +15,7 @@
 namespace band3::nx2 {
 class Launcher {
 public:
-    enum class Page { Hub, Files, Preferences, Controllers, Songs, Install };
+    enum class Page { Hub, Files, Preferences, Controllers, Songs, Install, Controls };
     explicit Launcher(std::filesystem::path dir);
     bool Handle(launcher::ui::Action action, double time);
     bool Pending() const {return pending;}
@@ -28,6 +28,8 @@ public:
     bool Microphone() const {return microphone;}
     std::string_view KindWord() const;
     int Instrument(int seat) const {return instruments.at(seat);}
+    const ControlMap& Controls(int player) const;
+    bool Listening() const {return listen!=Listen::Off;}
     void Suspend(){audio_service.Stop();}
     bool Scanning() const {return worker.Busy();}
     bool Installing() const {return installer.Running();}
@@ -56,6 +58,15 @@ private:
     double lastPaint=-1;
     int row=0,option=0,song=0,volume=85,seat=0;
     std::array<int,4> instruments{1,1,1,1};
+    // Each player's controls for each instrument, and a USB guitar's.
+    std::array<std::array<ControlMap,3>,4> controls;
+    ControlMap usbControls;
+    int part=0;
+    // Waiting for a button: first for all to be let go, then for one press,
+    // then for that one to be let go as well.
+    enum class Listen {Off,Ready,Press,Release} listen=Listen::Off;
+    double listenEnd=0;
+    bool unsaved=false;     // changed controls
     bool show_fps=false,checked_sizes=false,fast_menus=true,tap_strum=true,microphone=false;
     bool exists[5]{};
     std::string message;
@@ -64,6 +75,9 @@ private:
     void queueStart();
     void selectFolder();
     bool persist();
+    ControlMap& controlsOf(int player);
+    void sendControls();
+    void listenForButton(double now);
     void open(Page to);
     void startInstall();
     void finishInstall();
@@ -77,5 +91,6 @@ private:
     void settings(const Canvas&,double);
     void devices(const Canvas&);
     void songs(const Canvas&);
+    void remap(const Canvas&,double);
 };
 }

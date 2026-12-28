@@ -230,6 +230,90 @@ static void TestUsbGuitar(){
  for(auto& f:fixture)f={};
  std::puts("PASS USB guitar reports, seats, chords, solo frets and hot plug");
 }
+// The whammy bar of a guitar that rests in the centre, and of one that does not.
+void TestWhammyRest() {
+ WhammyRest centre;
+ uint64_t t=1000;
+ for(int i=0;i<100;++i) assert(centre.sample(t+=4,0)==0);
+ for(int i=0;i<700;++i) assert(centre.sample(t+=4,-32768)==-32768); // held for 2.8 seconds
+ for(int i=0;i<100;++i) assert(centre.sample(t+=4,12)==12);
+ assert(!centre.restsLeft() && centre.sample(t+=4,-20000)==-20000);
+ WhammyRest far;
+ for(int i=0;i<100;++i) far.sample(t+=4,-32768);
+ assert(far.restsLeft() && far.sample(t+=4,-32768)==0 && far.sample(t+=4,32767)<=-32767+1);
+ for(int i=0;i<20;++i) far.sample(t+=4,0);                           // passing through the middle
+ assert(far.restsLeft() && far.sample(t+=4,-32768)==0);
+ WhammyRest late;                                                    // its first report comes later
+ for(int i=0;i<500;++i) late.sample(t+=4,0);
+ for(int i=0;i<1100;++i) late.sample(t+=4,-32768);
+ assert(late.restsLeft() && late.sample(t+=4,-32768)==0);
+ puts("PASS whammy bars that rest in the centre and at the far left");
+}
+// Remapped controls, with a guitar that poses as a Pro Controller.
+void TestControls() {
+ using namespace band3::input::xbox;
+ ControlMap map;
+ assert(map.standard() && map.text().empty() && ControlMap::parse("")==map);
+ for(unsigned bits=0;bits<65536;bits+=7) assert(map.apply(uint16_t(bits))==bits);
+ map.swap(kButtonY,kButtonX);
+ assert(map.text()=="X=Y,Y=X" && ControlMap::parse(map.text())==map);
+ assert(map.apply(kButtonX|kButtonA)==(kButtonY|kButtonA) && map.button(kButtonX)==kButtonY);
+ map.swap(kButtonY,kButtonX); assert(map.standard());
+ // However it is edited, all 16 parts stay reachable.
+ unsigned seed=1;
+ for(int i=0;i<2000;++i){
+  seed=seed*1103515245u+12345u;
+  const auto part=controlNames[(seed>>8)&15].bit,pressed=controlNames[(seed>>16)&15].bit;
+  map.assign(part,pressed);
+  assert(map.button(part)==pressed && map.apply(pressed)==part && map.apply(0xffff)==0xffff);
+  assert(ControlMap::parse(map.text())==map);
+ }
+ for(const char* bad:{"X=Y","X=","=X","X","X=Y,Y=Q","A=B,B=A,X=A",",","x=y,y=x"}) assert(ControlMap::parse(bad).standard());
+
+ for(auto& f:fixture) f={};
+ ControlMap swapped; swapped.swap(kButtonY,kButtonX);
+ ControlMap far; far.assign(kDpadDown,kSampleZL);          // strum down on ZL
+ InitPads();
+ fixture[32]={2,0}; fixture[0]={1,0}; PollPads(0);
+ SetControls({swapped,far,{},{}},{});
+ fixture[32].buttons=HidNpadButton_X;
+ assert(PollPads(1)==Actions{Action::kSecondary});         // the launcher's menus stay
+ assert(Pads()[0].buttons==kButtonY && Pads()[0].physical==kButtonX && Pads()[0].pressed=="X");
+ fixture[32].buttons=0; PollPads(1.1);
+ StartGamePads();
+ const std::array<int,4> guitars{7,7,7,7};
+ const auto step=[&]{std::this_thread::sleep_for(std::chrono::milliseconds(35)); return PollGamePads(&guitars,false);};
+ step();
+ fixture[32].buttons=HidNpadButton_X; fixture[0].buttons=HidNpadButton_ZL;
+ auto pads=step();
+ assert(pads[0].buttons==kButtonY && pads[1].buttons==kDpadDown && !pads[1].zl);
+ // Plus and Minus still lead back to the launcher.
+ fixture[32].buttons=HidNpadButton_Plus|HidNpadButton_Minus; SampleGamePads();
+ assert((Pads()[0].physical&(kStart|kBack))==(kStart|kBack));
+ fixture[32].buttons=0; step();
+ const std::array<int,4> padtar{1,1,1,1};
+ fixture[32].buttons=HidNpadButton_Y|HidNpadButton_ZR;
+ for(int i=0;i<8;++i){                                     // past what this queue still holds
+  std::this_thread::sleep_for(std::chrono::milliseconds(35));
+  pads=PollGamePads(&padtar,false);
+ }
+ assert(pads[0].buttons==kButtonX && pads[0].zr);
+ StopGamePads();
+ // A guitar on its own receiver has its own controls, not its seat's.
+ for(auto& f:fixture) f={};
+ InitPads();
+ ControlMap usb; usb.swap(kButtonA,kButtonB);
+ SetControls({swapped,{},{},{}},usb);
+ PollPads(2);
+ TestUsbGuitar(0,band3::input::HidInstrumentType::kPs5Guitar,1,Riff());PollPads(2.1);
+ TestUsbGuitar(0,band3::input::HidInstrumentType::kPs5Guitar,2,Riff(15,1));
+ assert(PollPads(2.2)==Actions{Action::kSelect});
+ assert(Pads()[0].guitar && Pads()[0].strings.buttons==kButtonB && Pads()[0].physical==kButtonA);
+ TestUsbGuitar(0,band3::input::HidInstrumentType::kPs5Guitar,3,Riff(15,4));PollPads(2.3);
+ assert(Pads()[0].strings.buttons==kButtonY);
+ TestUsbUnplug(0); SetControls({},{}); PollPads(2.4);
+ puts("PASS remapped controls: exchange, text, launcher menus, game samples, exit chord, USB guitar");
+}
 int main(){
  TestUsbGuitar();
  TestStickHysteresis();
@@ -271,5 +355,7 @@ int main(){
  fixture[0].stick[0].y=0; fixture[0].buttons=1; fixture[1].buttons=1; assert(PollPads(.53)==Actions{Action::kSelect});
  fixture[0]={}; PollPads(.54); fixture[0]={1,1024}; assert(PollPads(.55).empty());
  fixture[0].buttons=0; PollPads(.56); fixture[0].buttons=1024; assert(PollPads(.57)==Actions{Action::kPlay});
+ TestWhammyRest();
+ TestControls();
  puts("Pad tests passed");
 }

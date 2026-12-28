@@ -99,6 +99,12 @@ The game can flash strongly. Stop if you are sensitive to that.
 
 **Gamepad** plays like Deluxe's Padtar: each fret press strums. **Guitar** acts as the guitar accessory. With **Guitar strum** on **Tap** a fret press strums. On **Manual**, hold the frets and press Up or Down. For **Drums** the pads are B, Y, X, A and the kick is L or R.
 
+### Change the controls
+
+**Settings**, **P1 controls** shows which button plays each fret, pad, strum and the rest, for each player and instrument. Choose a line, press **A** and then the button you want. The two buttons trade places, so nothing gets lost. The five frets on the right show what the game gets. Press **+** to save. The launcher's own menus keep the standard buttons, and **+ and -** together always lead back to it.
+
+**Blue and yellow swapped?** Press **X** on that screen. Guitars and adapters with [Santroller](https://github.com/Santroller/Santroller)'s firmware send these two the other way round in their Switch mode. If your guitar has a strum bar, also set **Guitar strum** to **Manual**.
+
 ### USB guitar
 
 Plug the receiver into the console or the dock and turn the guitar on. It becomes Player 1 by itself. **Test controllers** shows the frets, strum bar, whammy and tilt.
@@ -114,6 +120,15 @@ Plug the receiver into the console or the dock and turn the guitar on. It become
 Overdrive also needs a meter that is at least half full. The tilt adapts to how you hold the guitar, so play a moment in your usual position first.
 
 The receiver is also a USB headset, and the console sends its sound there. To change that, open the HOME Menu, **System Settings**, **Audio**, **Audio Output Source** and choose the speakers or the TV.
+
+### Xbox 360 instruments
+
+The port does not read these itself, and the console does not know them. What connects them has to make them look like a Switch controller. None of this has been tested with RB3Nx2:
+
+* [OunceControl](https://github.com/rushinzz/OunceControl) for kaiHEN lists wired Xbox 360 controllers and the Xbox 360 wireless receiver. It names no guitars or drums. An Xbox 360 guitar sends its frets as A, B, Y, X and LB, so choose **Match Labels** there and **Guitar** here.
+* An adapter that shows a guitar as a Pro Controller, such as the RetroCultMods [RCM 360 receiver](https://wiki.retrocultmods.com/adapters/rcm360-wireless-receiver/). Turn on **Pro Controller Wired Communication** in the console's settings.
+
+A wireless instrument needs one of these receivers. It cannot connect to the console directly, because it doesn't use Bluetooth. Drums lose how hard you hit, and an adapter can put the pads on other buttons than this port expects. **P1 controls** changes that.
 
 ### Microphone
 
